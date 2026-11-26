@@ -266,6 +266,9 @@ export function useMessageActions() {
         bodyRequestCount: settingsStore.bodyRequestCount,
         stageSummary: stageSummaryState.stageSummary,
         archivedUntilMessageId: stageSummaryState.archivedUntilMessageId,
+        // 发送栏的两个附注框：各走各的链，互不串台
+        mainApiNote: actionInputStore.mainApiNote,
+        variableApiNote: actionInputStore.variableApiNote,
         onMainReplyPartialText: partialText => {
           messagesStore.updateStandaloneStreamingPreview(partialText, reason);
         },
@@ -628,6 +631,7 @@ export function useMessageActions() {
         localContentCustomEntries: setupStore.customWorldbookEntries,
         selectedPreset: setupStore.selectedPreset,
         snapshotTrim: settingsStore.snapshotTrim,
+        variableApiNote: actionInputStore.variableApiNote,
       });
 
       applyStandaloneVariableUpdatePhase({

@@ -49,6 +49,7 @@ import {
   cancelStandaloneLocalTurn,
   buildVariableUpdateSecondPassPrompt,
   collectStandalonePriorSummaryItems,
+  inspectStandaloneMainChainView,
   runStandaloneLocalTurn,
   type StandaloneLocalTurnInput,
 } from '../../src/utils/standaloneLocalTurn';
@@ -1334,6 +1335,96 @@ function collectPromptMessagesByRole(
   role: string,
 ): string[] {
   return prompt.messages.filter(message => message.role === role).map(message => message.content);
+}
+
+/**
+ * 发送栏两个附注框的分流：正文要求只进正文链、变量要求只进变量链，
+ * 空白不发，也不写进消息记录（不会变成下一轮的历史）。
+ */
+async function testSendBarApiNotesRouteToTheirOwnChains(): Promise<void> {
+  // 本轮输入带一句独有的话：历史里那条是通用测试文字，按文字找只会命中末尾这条
+  const latestUserMessage = createMessage({
+    message_id: 2,
+    raw_content: '本轮独有的玩家输入',
+    content_text: '本轮独有的玩家输入',
+    formatted: '本轮独有的玩家输入',
+  });
+  const baseInput = createStandaloneTurnInput({ latestUserMessage });
+  const mainNote = '这段写冷一点，别替我做决定';
+  const variableNote = '这轮重点盯好感度和时间';
+
+  // 两条都写：各进各的链，互不串台
+  const mainPrompt = buildMainTurnPrompt({ ...baseInput, mainApiNote: mainNote, variableApiNote: variableNote });
+  const mainMessages = mainPrompt.messages;
+  const lastMain = mainMessages[mainMessages.length - 1];
+  assert.equal(lastMain?.role, 'user');
+  assert.ok(lastMain?.content.includes(mainNote), '正文链末尾应带正文附加要求');
+  assert.ok(!mainMessages.some(message => message.content.includes(variableNote)), '变量要求不得进正文链');
+
+  // 附注单独成条，且是整条链的最后一条：排在玩家输入与所有预设规则之后，
+  // 这样它盖得过前面的格式规则，不会被后面的内容冲淡。
+  const latestUserIndex = mainMessages.findIndex(
+    message => message.role === 'user' && message.content === latestUserMessage.content_text,
+  );
+  assert.ok(latestUserIndex >= 0, '正文链里应能找到本轮玩家输入');
+  assert.ok(latestUserIndex < mainMessages.length - 1, '附注必须排在本轮玩家输入之后');
+  assert.ok(lastMain?.content.includes('[玩家附加要求]'), '附注应带标题、单独成条');
+
+  const secondPass = buildVariableUpdateSecondPassPrompt({
+    statData: baseInput.statData,
+    latestUserMessage: baseInput.latestUserMessage,
+    assistantContentText: '测试正文',
+    messages: baseInput.messages,
+    worldDifficulty: baseInput.worldDifficulty,
+    localContentEnabledMap: baseInput.localContentEnabledMap,
+    variableApiNote: variableNote,
+  });
+  const metaSystem = secondPass.messages.find(message => message.role === 'system');
+  assert.ok(metaSystem?.content.includes(variableNote), '变量要求应进变量链的元指令');
+  assert.ok(
+    !secondPass.messages.some(message => message.content.includes(mainNote)),
+    '正文要求不得进变量链',
+  );
+  // 元指令的硬性要求仍在附注之后，格式约束没被挤掉
+  assert.ok(metaSystem?.content.indexOf(variableNote) < metaSystem?.content.indexOf('硬性要求'));
+
+  // 空白＝不发：两个链都回到原样
+  const blankMain = buildMainTurnPrompt({ ...baseInput, mainApiNote: '   ' });
+  const blankSecondPass = buildVariableUpdateSecondPassPrompt({
+    statData: baseInput.statData,
+    latestUserMessage: baseInput.latestUserMessage,
+    assistantContentText: '测试正文',
+    messages: baseInput.messages,
+    worldDifficulty: baseInput.worldDifficulty,
+    localContentEnabledMap: baseInput.localContentEnabledMap,
+    variableApiNote: '  ',
+  });
+  const plainMain = buildMainTurnPrompt(baseInput);
+  assert.equal(blankMain.messages.length, plainMain.messages.length, '空白附注不得多出一段');
+  assert.ok(
+    !blankSecondPass.messages.some(message => message.content.includes('[玩家附加要求]')),
+    '空白变量要求不得留下标题',
+  );
+
+  // 链路视图：写了才多出「正文附加要求」一段，且排在最后
+  const viewWithout = inspectStandaloneMainChainView();
+  const viewWith = inspectStandaloneMainChainView({ mainApiNote: mainNote });
+  assert.ok(!viewWithout.entries.some(entry => entry.key === 'main_api_note'));
+  const noteEntry = viewWith.entries.find(entry => entry.key === 'main_api_note');
+  assert.ok(noteEntry, '写了正文要求时链路视图应多出一段');
+  assert.equal(noteEntry.orderIndex, viewWith.entries.length - 1);
+  assert.equal(noteEntry.role, 'user');
+
+  // 不残留：附注不进消息记录，下一轮的最近历史里不会出现它
+  const nextTurn = buildMainTurnPrompt({
+    ...baseInput,
+    messages: [...baseInput.messages, baseInput.latestUserMessage],
+    mainApiNote: '',
+  });
+  assert.ok(
+    !nextTurn.messages.some(message => message.content.includes('[玩家附加要求]')),
+    '下一轮历史里不得残留上一轮的附注',
+  );
 }
 
 async function testRemovedVariableUpdateThoughtTemplateStaysOutOfManifestAndPrompts(): Promise<void> {
@@ -6414,6 +6505,7 @@ async function run(): Promise<void> {
       testMainPromptStillRequiresActionOptionsWithoutLocalActionOptionAsset,
     ],
     ['main prompt always includes required main reply rule', testMainPromptAlwaysIncludesRequiredMainReplyRule],
+    ['send bar api notes route to their own chains', testSendBarApiNotesRouteToTheirOwnChains],
     ['main prompt skips duplicated mapped preset sections', testMainPromptSkipsDuplicatedMappedPresetSections],
     [
       'built-in capua preset carries registered worldbook into main prompt',

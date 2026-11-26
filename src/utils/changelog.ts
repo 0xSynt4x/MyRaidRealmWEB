@@ -132,6 +132,10 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
     date: '261110',
     items: ['新增界面渲染层数设置', '千楼存档输入不再卡', '开档加载大幅提速'],
   },
+  {
+    date: '261126',
+    items: ['发送栏新增正文要求附注框', '发送栏新增变量要求附注框', '发送链路列表标题正常显示'],
+  },
 ];
 
 /** 第 `index` 条（从 0 起）对应的版本号 */

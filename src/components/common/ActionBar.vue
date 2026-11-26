@@ -34,6 +34,39 @@
       </div>
     </Transition>
 
+    <!-- 附注框：发送栏上方的实体区域，点亮哪个键就展开哪一框。
+         两个框各走各的链（正文 / 变量更新），收起不清字，靠键上的圆点提醒。 -->
+    <div v-if="showMainApiNote || showVariableApiNote" class="note-area">
+      <div v-if="showMainApiNote" class="note-item">
+        <div class="note-head">
+          <span class="note-label">{{ t('actionBar.mainApiNoteTitle') }}</span>
+          <button type="button" class="note-clear-btn" @click="actionInputStore.clearMainApiNote()">
+            {{ t('actionBar.noteClear') }}
+          </button>
+        </div>
+        <textarea
+          v-model="actionInputStore.mainApiNote"
+          class="input-field note-field"
+          :placeholder="t('actionBar.mainApiNotePlaceholder')"
+          rows="2"
+        ></textarea>
+      </div>
+      <div v-if="showVariableApiNote" class="note-item">
+        <div class="note-head">
+          <span class="note-label">{{ t('actionBar.variableApiNoteTitle') }}</span>
+          <button type="button" class="note-clear-btn" @click="actionInputStore.clearVariableApiNote()">
+            {{ t('actionBar.noteClear') }}
+          </button>
+        </div>
+        <textarea
+          v-model="actionInputStore.variableApiNote"
+          class="input-field note-field"
+          :placeholder="t('actionBar.variableApiNotePlaceholder')"
+          rows="2"
+        ></textarea>
+      </div>
+    </div>
+
     <!-- 输入区（始终可见） -->
     <div class="input-container">
       <!-- 选项开关：方形辅助键 -->
@@ -46,6 +79,27 @@
         @click="toggleOptions"
       >
         <i :class="showOptions ? 'ti ti-chevron-down' : 'ti ti-list'"></i>
+      </button>
+
+      <!-- 两个附注开关：跟选项键同款方形辅助键。active = 框开着；has-note = 收着但里面有字 -->
+      <button
+        class="aux-btn note-toggle-btn"
+        :class="{ active: showMainApiNote, 'has-note': !showMainApiNote && mainApiNoteFilled }"
+        :title="t('actionBar.mainApiNoteTitle')"
+        :disabled="isInputLocked"
+        @click="actionInputStore.toggleMainApiNote()"
+      >
+        <i class="ti ti-feather"></i>
+      </button>
+
+      <button
+        class="aux-btn note-toggle-btn"
+        :class="{ active: showVariableApiNote, 'has-note': !showVariableApiNote && variableApiNoteFilled }"
+        :disabled="isInputLocked"
+        :title="t('actionBar.variableApiNoteTitle')"
+        @click="actionInputStore.toggleVariableApiNote()"
+      >
+        <i class="ti ti-clipboard-list"></i>
       </button>
 
       <textarea
@@ -104,6 +158,11 @@ interface ActionOption {
 const actionInputStore = useActionInputStore();
 const { inputText } = storeToRefs(actionInputStore);
 const { t } = useI18n();
+
+// 附注框：展开状态与「里面有字」都从输入状态里读
+const { showMainApiNote, showVariableApiNote } = storeToRefs(actionInputStore);
+const mainApiNoteFilled = computed(() => actionInputStore.mainApiNote.trim().length > 0);
+const variableApiNoteFilled = computed(() => actionInputStore.variableApiNote.trim().length > 0);
 
 const settingsStore = useSettingsStore();
 const { actionOptionBehavior } = storeToRefs(settingsStore);
@@ -823,6 +882,74 @@ async function cancelGeneration() {
   font-size: calc(12px * var(--ui-font-scale));
 }
 
+/* ===== 附注框 =====
+   放在输入行上方、占实体高度（不做浮层，免得盖住最后一条回复）。
+   输入框复用 .input-field 同款圆角实心框；字号小一档，跟主输入区分主次。 */
+.note-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  /* 左右内边距跟 .input-container 一致，左右边缘才跟输入框对齐 */
+  padding: 8px 18px 0;
+}
+
+.note-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+
+.note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+
+.note-label {
+  font-size: calc(var(--ui-fs-label) * var(--ui-font-scale));
+  color: var(--ui-muted);
+}
+
+.note-clear-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--ui-dim);
+  font-family: var(--font-base);
+  font-size: calc(var(--ui-fs-label) * var(--ui-font-scale));
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.note-clear-btn:hover {
+  color: var(--ui-accent);
+}
+
+.note-field {
+  font-size: calc(var(--ui-fs-opt) * var(--ui-font-scale));
+  letter-spacing: 0.03em;
+  max-height: 96px;
+  min-height: 0;
+  resize: none;
+}
+
+/* 收着但框里有字：键角上亮个圆点提醒 */
+.note-toggle-btn {
+  position: relative;
+}
+
+.note-toggle-btn.has-note::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-accent);
+}
+
 /* 输入区：圆角实心框 —— 跟消息卡片同一套「半透明层」语言。
    原来是底边一条 1px 下划线，那是旧硬边风格的残留。 */
 .input-field {
@@ -938,12 +1065,20 @@ async function cancelGeneration() {
   .input-container {
     padding: 8px 14px;
   }
+
+  .note-area {
+    padding: 8px 14px 0;
+  }
 }
 
 @media (max-width: 768px) {
   .input-container {
     gap: 8px;
     padding: 6px 12px;
+  }
+
+  .note-area {
+    padding: 6px 12px 0;
   }
 
   /* 手指点得中：撑高一点；字号仍走缩放系数，不写死 */

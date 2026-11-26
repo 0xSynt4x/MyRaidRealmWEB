@@ -1156,6 +1156,7 @@
 import { computed, nextTick, onActivated, ref, watch } from 'vue';
 import { useI18n } from '../../i18n';
 import { useMessagesStore, type MessageRecord } from '../../stores/messages';
+import { useActionInputStore } from '../../stores/actionInput';
 import { useNotificationStore } from '../../stores/notification';
 import { useAiDebugFailuresStore } from '../../stores/aiDebugFailures';
 import type { StandaloneAiDebugFailurePass } from '../../utils/standaloneAiDebugFailures';
@@ -1227,7 +1228,8 @@ const tavernPresetInspection = computed(() => {
 const tavernPresetSummary = computed(() => tavernPresetInspection.value);
 const runtimeMainChainView = computed(() => {
   void tavernPresetRefreshTick.value;
-  return inspectStandaloneMainChainView();
+  // 发送栏写了正文附加要求时，链路末尾多出一段
+  return inspectStandaloneMainChainView({ mainApiNote: useActionInputStore().mainApiNote });
 });
 const runtimeContentContext = computed(() => {
   void tavernPresetRefreshTick.value;

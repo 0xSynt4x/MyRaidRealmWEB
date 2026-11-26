@@ -111,6 +111,10 @@ export type StandaloneLocalTurnInput = {
   archivedUntilMessageId?: number;
   /** 正文请求次数（1~5）；缺省 1 */
   bodyRequestCount?: number;
+  /** 玩家在发送栏写的、只发给正文模型的附加要求；空白＝不发 */
+  mainApiNote?: string;
+  /** 玩家在发送栏写的、只发给变量更新模型的附加要求；空白＝不发 */
+  variableApiNote?: string;
 };
 
 export type StandaloneLocalTurnOutcome = {
@@ -165,6 +169,8 @@ export async function runStandaloneVariableUpdatePass(input: {
   selectedPreset?: PresetConfig | null;
   /** 发送前快照裁剪开关；缺省用默认值（全开） */
   snapshotTrim?: StandaloneSnapshotTrimSettings;
+  /** 玩家在发送栏写的、只发给变量更新模型的附加要求；空白＝不发 */
+  variableApiNote?: string;
 }): Promise<StandaloneVariableUpdatePhaseOutcome> {
   const assistantContentText = input.targetAssistantMessage.content_text.trim();
   const sanitizedAssistantRawContent = normalizeLineEndings(
@@ -207,6 +213,7 @@ export async function runStandaloneVariableUpdatePass(input: {
         localContentCustomEntries: input.localContentCustomEntries,
         selectedPreset: input.selectedPreset,
         snapshotTrim: input.snapshotTrim,
+        variableApiNote: input.variableApiNote,
       },
       assistantContentText,
       controller.signal,
@@ -295,7 +302,12 @@ type StandalonePromptMessagesBundle = {
 };
 
 export type StandaloneMainChainViewEntryKey =
-  'system_protocol' | 'current_stat_snapshot' | 'active_worldbook' | 'recent_history' | 'latest_user_input';
+  | 'system_protocol'
+  | 'current_stat_snapshot'
+  | 'active_worldbook'
+  | 'recent_history'
+  | 'latest_user_input'
+  | 'main_api_note';
 
 export type StandaloneMainChainViewEntry = {
   key: StandaloneMainChainViewEntryKey;
@@ -588,6 +600,8 @@ function buildStandaloneOrderedMainMessages(input: {
   stageSummary?: string;
   /** 归档水位线：message_id 小于等于它的回合已被上面那段覆盖 */
   archivedUntilMessageId?: number;
+  /** 玩家在发送栏写的、只发给正文模型的附加要求；空白＝不发 */
+  mainApiNote?: string;
 }): StandaloneProviderChatMessage[] {
   const orderedPrompts = resolveOrderedStandalonePresetPrompts();
   const messages: StandaloneProviderChatMessage[] = [];
@@ -726,7 +740,27 @@ function buildStandaloneOrderedMainMessages(input: {
     messages.push(resolveStandaloneLatestUserMessage(input.latestUserMessage));
   }
 
+  // 玩家在发送栏写的正文附加要求：单独成条排在玩家输入之后。
+  // 不写进消息记录，所以不会变成下一轮的历史。
+  const mainApiNote = buildStandaloneMainApiNoteMessage(input.mainApiNote);
+  if (mainApiNote) {
+    messages.push(mainApiNote);
+  }
+
   return messages;
+}
+
+/** 发送栏的正文附加要求包装成一条消息；空白＝不发（返回 null）。 */
+function buildStandaloneMainApiNoteMessage(mainApiNote?: string): StandaloneProviderChatMessage | null {
+  const content = (mainApiNote ?? '').trim();
+  if (!content) {
+    return null;
+  }
+
+  return {
+    role: 'user',
+    content: ['[玩家附加要求]', '以下是对本次回复的附加要求，请遵照执行：', content].join('\n'),
+  };
 }
 
 function normalizeStandalonePresetPromptContent(
@@ -818,47 +852,59 @@ export function buildMainTurnPrompt(input: StandaloneLocalTurnInput): Standalone
       compactSnapshot: snapshotForSend.compact,
       stageSummary: input.stageSummary,
       archivedUntilMessageId: input.archivedUntilMessageId,
+      mainApiNote: input.mainApiNote,
     }),
   };
 }
 
-export function inspectStandaloneMainChainView(): StandaloneMainChainView {
+export function inspectStandaloneMainChainView(options: { mainApiNote?: string } = {}): StandaloneMainChainView {
   const orderedPrompts = resolveOrderedStandalonePresetPrompts();
   const mainPrompt = orderedPrompts.find(
     prompt => prompt.enabledInOrder && typeof prompt.identifier === 'string' && prompt.identifier === 'main',
   );
 
+  const entries: StandaloneMainChainViewEntry[] = [
+    {
+      key: 'system_protocol',
+      orderIndex: 0,
+      role: 'system',
+    },
+    {
+      key: 'current_stat_snapshot',
+      orderIndex: 1,
+      role: 'user',
+    },
+    {
+      key: 'active_worldbook',
+      orderIndex: 2,
+      role: 'user',
+    },
+    {
+      key: 'recent_history',
+      orderIndex: 3,
+      role: 'user',
+    },
+    {
+      key: 'latest_user_input',
+      orderIndex: 4,
+      role: 'user',
+    },
+  ];
+
+  // 发送栏写了正文附加要求才多出这一段，顺序紧跟玩家输入
+  if (buildStandaloneMainApiNoteMessage(options.mainApiNote)) {
+    entries.push({
+      key: 'main_api_note',
+      orderIndex: 5,
+      role: 'user',
+    });
+  }
+
   return {
     mode: 'full',
     rawPresetReferenceIdentifier: mainPrompt?.identifier?.trim() || 'main',
     rawPresetReferenceName: mainPrompt?.name?.trim() || 'main',
-    entries: [
-      {
-        key: 'system_protocol',
-        orderIndex: 0,
-        role: 'system',
-      },
-      {
-        key: 'current_stat_snapshot',
-        orderIndex: 1,
-        role: 'user',
-      },
-      {
-        key: 'active_worldbook',
-        orderIndex: 2,
-        role: 'user',
-      },
-      {
-        key: 'recent_history',
-        orderIndex: 3,
-        role: 'user',
-      },
-      {
-        key: 'latest_user_input',
-        orderIndex: 4,
-        role: 'user',
-      },
-    ],
+    entries,
   };
 }
 
@@ -877,6 +923,8 @@ export function buildVariableUpdateSecondPassPrompt(input: {
   selectedPreset?: PresetConfig | null;
   /** 发送前快照裁剪开关；缺省用默认值（全开） */
   snapshotTrim?: StandaloneSnapshotTrimSettings;
+  /** 玩家在发送栏写的、只发给变量更新模型的附加要求；空白＝不发 */
+  variableApiNote?: string;
 }): StandalonePromptMessagesBundle {
   const promptSections = buildStandaloneVariableUpdatePromptSections(input);
   return {
@@ -932,6 +980,8 @@ function buildStandaloneVariableUpdatePromptSections(input: {
   selectedPreset?: PresetConfig | null;
   /** 发送前快照裁剪开关；缺省用默认值（全开） */
   snapshotTrim?: StandaloneSnapshotTrimSettings;
+  /** 玩家在发送栏写的、只发给变量更新模型的附加要求；空白＝不发 */
+  variableApiNote?: string;
 }): StandaloneVariableUpdatePromptSections {
   // 发送用快照：按在场名单裁 NPC、按生存模式裁生存状态、剔 `$` 字段。
   // 注意 renderContext.statData 仍是**完整数据** —— 规则文案的脚本要读「设置」与「人物档案」，
@@ -1007,6 +1057,15 @@ function buildStandaloneVariableUpdatePromptSections(input: {
 - 不要输出空的 <JSONPatch>；本回合至少包含上述商城刷新补丁。
 `)
     : '';
+  // 玩家在发送栏写的变量附加要求：跟商城刷新要求同一个位置（元指令里、硬性要求之前）。
+  const variableApiNote = (input.variableApiNote ?? '').trim();
+  const variableApiNoteDirective = variableApiNote
+    ? normalizeLineEndings(`
+[玩家附加要求]
+以下是对本次变量更新的附加要求，请遵照执行：
+${variableApiNote}
+`)
+    : '';
   const metaSystemPrompt = normalizeLineEndings(`
 [Meta.System]
 [元命令]
@@ -1014,7 +1073,7 @@ function buildStandaloneVariableUpdatePromptSections(input: {
 不要输出剧情
 上文中的剧情是最新,但变量是该剧情发生之前的状态
 按照变量输出格式中的要求,在本次回复中更新变量
-${shopRefreshDirective ? `\n${shopRefreshDirective}\n` : ''}
+${shopRefreshDirective ? `\n${shopRefreshDirective}\n` : ''}${variableApiNoteDirective ? `\n${variableApiNoteDirective}\n` : ''}
 硬性要求：
 1. 只输出且必须输出一个 <UpdateVariable> 块。
 2. <UpdateVariable> 内必须有且只有一个 <Analysis> 和一个 <JSONPatch>。
@@ -1173,6 +1232,7 @@ async function requestVariableUpdateSecondPass(
     localContentCustomEntries: input.localContentCustomEntries,
     selectedPreset: input.selectedPreset ?? null,
     snapshotTrim: input.snapshotTrim,
+    variableApiNote: input.variableApiNote,
   });
 
   const candidateApis = limitApiCandidates(resolveConfiguredAssistantApis(input.assistantApis), input.autoRetry);

@@ -2009,3 +2009,23 @@
   纯展示准备工作（界面并不消费它）。1200 楼实测从十秒级降到两秒级。
 - **Added** 中英文案各两条（`settings.renderWindow` / `settings.renderWindowHint`）。
 - `typecheck` 通过；`test` 134/134（另含 AI 调试留档检查 35 项全过）；`lint` 0 error；`build` 成功。
+
+## 2026-11-26
+
+### feat(ui): 发送栏新增两个附注框，分别只发给主 API 与变量更新 API
+
+- **Added** 发送栏输入行左侧新增两个方形辅助键（与选项键同款）：「正文要求」与「变量要求」。点亮即在输入行上方展开附注框，
+  收起不清字，框里有字但收着时键角亮圆点提醒。
+- **Added** 正文要求：有字时在正文链末尾追加一条 `[玩家附加要求]` 消息，只发给正文模型，排在玩家输入与所有预设规则之后。
+- **Added** 变量要求：只发给变量更新模型，插在元指令里「硬性要求」之前（与商城刷新要求同一位置）；不进正文链。
+- **Changed** 两条附注各走各的链、互不串台；空白不发、不留标题。附注只存内存、不进存档、发完不清，也不写进消息记录，
+  因此不会变成下一轮的历史。生效入口：发送、重新生成、重新发送、手动刷新变量、重试变量更新；抽奖 / 审校 / 地图 / 开局生成不带。
+- **Changed** 内容中心的链路视图在正文要求有字时多出「正文附加要求」一段。
+- **Added** 中英文案各一组（`actionBar.mainApiNote*` / `actionBar.variableApiNote*` / `actionBar.noteClear` /
+  `contentCenter.presets.mainChainEntry.main_api_note.*`）。
+- **Fixed** 内容中心「当前发送链」列表里原有五段的标题 / 说明 / 来源在语言包里整组缺失，界面直接显示占位名
+  （`title` / `summary` / `source`）。补齐中英各 15 条（`contentCenter.presets.mainChainEntry.<key>.*`）。
+- **Added** 玩家更新日志 `261126` 一组三条（发送栏两个附注框、发送链路列表标题）。
+- 测试补一条 `send bar api notes route to their own chains`（分流、位置、空白不发、链路视图、下一轮不残留）。
+- `typecheck` 通过；`test` 135/135（另含 AI 调试留档检查 35 项全过）；`check:i18n` PASS（1 条历史 WARN 与本次无关）；
+  `lint` 0 error；`build` 成功。
