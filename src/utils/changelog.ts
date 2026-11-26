@@ -136,6 +136,10 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
     date: '261126',
     items: ['发送栏新增正文要求附注框', '发送栏新增变量要求附注框', '发送链路列表标题正常显示'],
   },
+  {
+    date: '261127',
+    items: ['附注要求随楼层保存进存档', '发送后附注框自动清空', '楼层上可查看修改附注'],
+  },
 ];
 
 /** 第 `index` 条（从 0 起）对应的版本号 */

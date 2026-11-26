@@ -138,6 +138,14 @@
         />
       </template>
 
+      <!-- 玩家楼层：发送时写的附注（有才显示）。跟思考过程 / 小总结同一套「附属内容」样式 -->
+      <div v-if="displayApiNotes.length > 0" class="api-notes">
+        <div v-for="note in displayApiNotes" :key="note.key" class="api-note">
+          <span class="api-note-label">{{ note.label }}</span>
+          <span class="api-note-text">{{ note.text }}</span>
+        </div>
+      </div>
+
       <template v-if="message.role === 'assistant'">
         <details v-if="summaryFormatted" class="fold-block">
           <summary class="fold-title">
@@ -199,6 +207,22 @@
         @keydown.escape="handleCancelEdit"
         @keydown.ctrl.enter="handleSaveEdit"
       ></textarea>
+      <!-- 玩家楼层：附注跟正文一起编辑。默认收着，写了才展开 -->
+      <div v-if="message.role === 'user'" class="edit-api-notes">
+        <div v-for="field in editApiNoteFields" :key="field.key" class="edit-api-note">
+          <button type="button" class="edit-api-note-toggle" @click="field.open.value = !field.open.value">
+            <i class="ti" :class="field.open.value ? 'ti-chevron-down' : 'ti-chevron-right'"></i>
+            <span>{{ field.label() }}</span>
+          </button>
+          <textarea
+            v-if="field.open.value"
+            v-model="field.model.value"
+            class="edit-textarea edit-api-note-textarea"
+            rows="2"
+            :placeholder="field.placeholder()"
+          ></textarea>
+        </div>
+      </div>
       <div class="edit-buttons">
         <button class="btn-action btn-save" :title="t('messageCard.saveEdit')" @click="handleSaveEdit">
           <i class="ti ti-check"></i>
@@ -221,6 +245,7 @@ import type { MessageRecord } from '../../stores/messages';
 import { useMessagesStore } from '../../stores/messages';
 import { useSettingsStore } from '../../stores/settings';
 import { useStatDataStore } from '../../stores/statData';
+import { normalizeMessageApiNotes } from '../../stores/actionInput';
 import { formatAuxiliaryContentForDisplay, splitMessageContentSegments } from '../../utils/messageFormatting';
 import { parseTaggedAssistantReply, composeEditableContent } from '../../utils/taggedReply';
 import MessageImageSlot from './MessageImageSlot.vue';
@@ -516,6 +541,12 @@ watch(isEditing, editing => {
   if (editing) {
     // 编辑框 = 正文 + 小总结（小总结用它原本的 <summary> 标签包着，跟正文同一个框）
     editContent.value = composeEditableContent(props.message);
+    // 玩家楼层：附注编辑框用楼层上存的内容初始化；有内容的那个自动展开
+    for (const field of editApiNoteFields) {
+      const text = props.message.api_notes?.[field.key] ?? '';
+      field.model.value = text;
+      field.open.value = Boolean(text);
+    }
     nextTick(() => {
       resizeEditTextarea();
       textareaRef.value?.focus();
@@ -535,6 +566,45 @@ function handleEdit() {
   actions.startEdit(props.message.message_id);
 }
 
+// ===== 玩家楼层的附注（只发给正文模型 / 只发给变量更新模型） =====
+// 标题与占位文字复用发送栏那两个框的文案，两处口径一致
+const editApiNoteFields = [
+  {
+    key: 'mainApiNote' as const,
+    label: () => t('actionBar.mainApiNoteTitle'),
+    placeholder: () => t('actionBar.mainApiNotePlaceholder'),
+    model: ref(''),
+    open: ref(false),
+  },
+  {
+    key: 'variableApiNote' as const,
+    label: () => t('actionBar.variableApiNoteTitle'),
+    placeholder: () => t('actionBar.variableApiNotePlaceholder'),
+    model: ref(''),
+    open: ref(false),
+  },
+];
+
+/** 楼层上存着的附注，整理成「标签 + 正文」用于显示；没有就不显示 */
+const displayApiNotes = computed(() => {
+  const notes = props.message.api_notes;
+  if (!notes) {
+    return [];
+  }
+  return [
+    { key: 'mainApiNote', text: notes.mainApiNote, label: t('actionBar.mainApiNoteTitle') },
+    { key: 'variableApiNote', text: notes.variableApiNote, label: t('actionBar.variableApiNoteTitle') },
+  ].filter((note): note is { key: string; text: string; label: string } => Boolean(note.text?.trim()));
+});
+
+/** 编辑框里当前的附注，整理成楼层上存的形式（全空 = undefined，楼层去掉这个键） */
+function readEditedApiNotes() {
+  return normalizeMessageApiNotes({
+    mainApiNote: editApiNoteFields[0].model.value,
+    variableApiNote: editApiNoteFields[1].model.value,
+  });
+}
+
 function handleDelete() {
   actions.deleteFromHere(props.message.message_id);
 }
@@ -546,7 +616,9 @@ function handleRegenerate() {
 async function handleResend() {
   // 若当前楼层正在编辑，先应用编辑内容，再执行重新发送
   if (isEditing.value) {
-    const saved = await actions.editMessage(props.message.message_id, editContent.value);
+    const saved = await actions.editMessage(props.message.message_id, editContent.value, {
+      apiNotes: readEditedApiNotes(),
+    });
     if (!saved) {
       notify.error(t('messageCard.editSaveFailed'));
       return;
@@ -557,7 +629,7 @@ async function handleResend() {
 }
 
 async function handleSaveEdit() {
-  await actions.editMessage(props.message.message_id, editContent.value);
+  await actions.editMessage(props.message.message_id, editContent.value, { apiNotes: readEditedApiNotes() });
 }
 
 function handleCancelEdit() {
@@ -971,6 +1043,61 @@ function handleEditInput() {
 
 .variable-update-warning-label {
   font-weight: 700;
+}
+
+/* ===== 玩家楼层的附注 =====
+   也是「附属内容」，照折叠块同一套语言：左侧一条细线、无外框无底色，字号小一档。 */
+.api-notes {
+  margin-top: 10px;
+  padding-left: 8px;
+  border-left: 1px solid var(--ui-line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.api-note {
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.api-note-label {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+/* 编辑态里的附注：标题行可点开合，输入框复用 .edit-textarea */
+.edit-api-notes {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.edit-api-note-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--accent-primary);
+  font-family: var(--font-base);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.edit-api-note-toggle i {
+  font-size: var(--text-sm);
+}
+
+.edit-api-note-textarea {
+  margin-top: 4px;
+  font-size: var(--text-sm);
 }
 
 /* 折叠区块 - 玻璃拟态 */

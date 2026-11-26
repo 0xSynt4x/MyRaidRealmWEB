@@ -1,6 +1,6 @@
 import { Schema } from '../../schema/schema';
 import { nextTick } from 'vue';
-import { useActionInputStore } from '../stores/actionInput';
+import { useActionInputStore, type MessageApiNotes } from '../stores/actionInput';
 import { tCurrent } from '../i18n';
 import { useMessagesStore, type MessageRecord } from '../stores/messages';
 import { useNotificationStore } from '../stores/notification';
@@ -266,9 +266,10 @@ export function useMessageActions() {
         bodyRequestCount: settingsStore.bodyRequestCount,
         stageSummary: stageSummaryState.stageSummary,
         archivedUntilMessageId: stageSummaryState.archivedUntilMessageId,
-        // 发送栏的两个附注框：各走各的链，互不串台
-        mainApiNote: actionInputStore.mainApiNote,
-        variableApiNote: actionInputStore.variableApiNote,
+        // 两条附注从本轮的玩家楼层上取，不读发送栏：
+        // 这样重新生成第 N 层、重试变量更新时，用的都是那一层当时提的要求。
+        mainApiNote: latestUserMessage.api_notes?.mainApiNote,
+        variableApiNote: latestUserMessage.api_notes?.variableApiNote,
         onMainReplyPartialText: partialText => {
           messagesStore.updateStandaloneStreamingPreview(partialText, reason);
         },
@@ -631,7 +632,7 @@ export function useMessageActions() {
         localContentCustomEntries: setupStore.customWorldbookEntries,
         selectedPreset: setupStore.selectedPreset,
         snapshotTrim: settingsStore.snapshotTrim,
-        variableApiNote: actionInputStore.variableApiNote,
+        variableApiNote: latestUserMessage.api_notes?.variableApiNote,
       });
 
       applyStandaloneVariableUpdatePhase({
@@ -819,6 +820,8 @@ export function useMessageActions() {
       //    表现为「买完东西发送后改动没了」。
       // 重新发送（:1431）与抽奖（:896）本来就走实时值，这里只是让普通发送与它们对齐。
       const userSnapshot = Schema.parse(loadStandaloneStatData());
+      // 两个附注框的内容存进这条玩家楼层（随存档走）；两条都空就不写这个键
+      const apiNotes = actionInputStore.readApiNotes();
       const userMessage = messagesStore.appendStandaloneMessage({
         role: 'user',
         raw_content: normalizedText,
@@ -826,7 +829,11 @@ export function useMessageActions() {
         formatted: formatMessageContentForDisplay(normalizedText, 'user', -1),
         action_options: [],
         stat_data_snapshot: userSnapshot,
+        api_notes: apiNotes,
       });
+
+      // 内容已经落在楼层上，发送栏两个框全清并折叠（不管有没有字）
+      actionInputStore.consumeApiNotes();
 
       return generateStandaloneAssistantReply(userMessage.message_id, reason);
     } catch (error) {
@@ -1232,11 +1239,26 @@ export function useMessageActions() {
    * @param message_id 要编辑的楼层号
    * @param newContent 编辑框里的内容（AI 楼层 = 正文 + 小总结；用户楼层就是消息本身）
    */
-  async function editMessage(message_id: number, newContent: string): Promise<boolean> {
+  async function editMessage(
+    message_id: number,
+    newContent: string,
+    options: { apiNotes?: MessageApiNotes } = {},
+  ): Promise<boolean> {
     const record = messagesStore.getMessage(message_id);
     if (!record) {
       console.warn(`[MessageActions] 消息 ${message_id} 不存在`);
       return false;
+    }
+
+    // 玩家楼层：附注跟正文一起保存（楼层编辑框里改的）。只改附注、正文没动也要写回楼层。
+    // 用 `'apiNotes' in options` 区分「没传」（发送栏的兜底保存，不动楼层上的附注）
+    // 和「传了空」（楼层编辑框里把附注全删了 → 去掉楼层上的键，不留空壳）。
+    const apiNotesChanged =
+      record.role === 'user' &&
+      'apiNotes' in options &&
+      JSON.stringify(options.apiNotes) !== JSON.stringify(record.api_notes);
+    if (apiNotesChanged) {
+      messagesStore.patchMessageRecord(message_id, { api_notes: options.apiNotes });
     }
 
     // AI 楼层的编辑框里，正文后面还跟着用小总结原格式包起来的 <summary> 段 —— 这里拆回两个字段。
@@ -1420,8 +1442,9 @@ export function useMessageActions() {
       return false;
     }
 
-    // 保存消息内容
+    // 保存消息内容与附注：楼层下面就要被删掉，必须先把它们读出来
     const messageContent = record.raw_content;
+    const resentApiNotes = record.api_notes;
     const preferredSnapshot = resolveStandaloneSnapshotForMessage(record, `standalone-resend:${message_id}`);
 
     const toDelete = _.range(message_id, lastId + 1);
@@ -1452,6 +1475,8 @@ export function useMessageActions() {
       formatted: formatMessageContentForDisplay(messageContent, 'user', -1),
       action_options: [],
       stat_data_snapshot: resentUserSnapshot,
+      // 重新发送沿用原楼层的附注，生成时从这条新楼层上取
+      api_notes: resentApiNotes,
     });
 
     notificationStore.info(tCurrent('messageActions.resending'));

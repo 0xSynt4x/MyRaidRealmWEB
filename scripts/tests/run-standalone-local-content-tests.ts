@@ -97,6 +97,11 @@ import { getPresets, loadPresetsBundle } from '../../src/utils/preset-loader';
 import { useNotificationStore } from '../../src/stores/notification';
 import { useSetupStore } from '../../src/stores/setup';
 import { useMessageActions } from '../../src/composables/useMessageActions';
+import { normalizeMessageApiNotes, useActionInputStore } from '../../src/stores/actionInput';
+import {
+  StandaloneRuntimeMessageRecordSchema,
+  StandaloneRuntimeMessagesSchema,
+} from '../../src/utils/standaloneRuntimeSchemas';
 import { useStatDataStore } from '../../src/stores/statData';
 import { useLotteryStore } from '../../src/stores/lottery';
 import { planLotteryDraw } from '../../src/utils/lottery';
@@ -1425,6 +1430,160 @@ async function testSendBarApiNotesRouteToTheirOwnChains(): Promise<void> {
     !nextTurn.messages.some(message => message.content.includes('[玩家附加要求]')),
     '下一轮历史里不得残留上一轮的附注',
   );
+}
+
+/**
+ * 附注存进玩家楼层后的三层保证：
+ * 1) 存档校验不丢键、读回来内容不变；全空不写键；旧存档没这个键也能读；
+ * 2) 发送后发送栏两个框全清并折叠；
+ * 3) 清空之后请求里仍带着附注 —— 证明链路是从楼层取的，不是从发送栏取的。
+ */
+async function testApiNotesLiveOnUserMessageAndSurviveArchiveRoundTrip(): Promise<void> {
+  // ---- 1) 存档校验 ----
+  const baseRecord = {
+    message_id: 7,
+    role: 'user' as const,
+    raw_content: '走进酒馆',
+    content_text: '走进酒馆',
+    formatted: '走进酒馆',
+    stat_data_snapshot: undefined,
+    variable_update_base_snapshot: undefined,
+    debug_trace: undefined,
+  };
+  const withNotes = StandaloneRuntimeMessageRecordSchema.parse({
+    ...baseRecord,
+    api_notes: { mainApiNote: '正文写冷一点', variableApiNote: '盯好感度' },
+  });
+  assert.deepEqual(withNotes.api_notes, { mainApiNote: '正文写冷一点', variableApiNote: '盯好感度' }, '校验不得丢掉附注');
+
+  const legacy = StandaloneRuntimeMessageRecordSchema.parse(baseRecord);
+  assert.equal(legacy.api_notes, undefined, '旧存档没有这个键，读出来应是没有附注');
+
+  const emptied = StandaloneRuntimeMessageRecordSchema.parse({ ...baseRecord, api_notes: undefined });
+  assert.equal(emptied.api_notes, undefined, '附注全删后应保持为空');
+
+  // 整份消息列表过一遍校验再序列化，附注仍在（落盘走的就是这条路）
+  const roundTripped = JSON.parse(
+    JSON.stringify(
+      StandaloneRuntimeMessagesSchema.parse({
+        session_id: 's-api-notes',
+        next_message_id: 8,
+        records: [withNotes, legacy],
+      }),
+    ),
+  );
+  assert.deepEqual(roundTripped.records[0].api_notes, {
+    mainApiNote: '正文写冷一点',
+    variableApiNote: '盯好感度',
+  });
+  assert.equal(roundTripped.records[1].api_notes, undefined);
+
+  // ---- 2) + 3) 发送流程 ----
+  resetStandaloneTestEnvironment();
+  const mainNote = '这段只给正文';
+  const variableNote = '这段只给变量';
+  const mainRequests: any[] = [];
+  const variableRequests: any[] = [];
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (async (url: any, init?: any) => {
+    let body: any = {};
+    try {
+      body = JSON.parse(String(init?.body ?? '{}'));
+    } catch {
+      body = {};
+    }
+    const messages: Array<{ role?: string; content?: string }> = Array.isArray(body.messages) ? body.messages : [];
+    const isVariableUpdate = isStandaloneVariableUpdateRequest(body);
+    (isVariableUpdate ? variableRequests : mainRequests).push(messages);
+
+    if (isVariableUpdate) {
+      return createMockFetchResponse({
+        jsonData: {
+          choices: [
+            {
+              message: {
+                content:
+                  '<UpdateVariable><Analysis>ok</Analysis><JSONPatch>[]</JSONPatch></UpdateVariable>',
+              },
+            },
+          ],
+        },
+      });
+    }
+
+    return createMockFetchResponse({
+      jsonData: {
+        choices: [{ message: { content: '<contenttext>正文已到达</contenttext><action_options>1. 继续</action_options>' } }],
+      },
+    });
+  }) as typeof fetch;
+
+  try {
+    const settingsStore = useSettingsStore();
+    const setupStore = useSetupStore();
+    const messagesStore = useMessagesStore();
+    const actionInputStore = useActionInputStore();
+    const actions = useMessageActions();
+
+    settingsStore.mainApi = {
+      ...createDefaultApiConfig(),
+      apiurl: 'https://main-api-notes.example.com/v1/chat/completions',
+      key: 'main-api-notes-key',
+      model: 'main-api-notes-model',
+      source: 'openai_compatible',
+      saved: true,
+    };
+    settingsStore.assistantApis = [
+      {
+        ...createDefaultApiConfig(),
+        apiurl: 'https://assistant-api-notes.example.com/v1/chat/completions',
+        key: 'assistant-api-notes-key',
+        model: 'assistant-api-notes-model',
+        source: 'openai_compatible',
+        saved: true,
+      },
+    ];
+    setupStore.selectedPreset = null;
+
+    actionInputStore.mainApiNote = mainNote;
+    actionInputStore.variableApiNote = variableNote;
+    actionInputStore.showMainApiNote = true;
+    actionInputStore.showVariableApiNote = false;
+
+    const sent = await actions.sendStandaloneUserMessage('测试附注存进楼层', 'api_notes_test');
+    assert.equal(sent, true, '发送应成功');
+
+    // 发送栏：两个框全清并折叠
+    assert.equal(actionInputStore.mainApiNote, '', '发送后正文框应清空');
+    assert.equal(actionInputStore.variableApiNote, '', '发送后变量框应清空');
+    assert.equal(actionInputStore.showMainApiNote, false, '发送后正文框应折叠');
+    assert.equal(actionInputStore.showVariableApiNote, false, '发送后变量框应折叠');
+
+    // 楼层：附注存在玩家楼层上
+    const userMessage = messagesStore.messages.find(message => message.role === 'user');
+    assert.ok(userMessage, '应有玩家楼层');
+    assert.deepEqual(userMessage?.api_notes, { mainApiNote: mainNote, variableApiNote: variableNote }, '附注应存进玩家楼层');
+
+    // 请求：发送栏已清空，但两条链各自仍带着自己的附注（= 从楼层取的）
+    assert.ok(mainRequests.length > 0, '应发出正文请求');
+    const mainJoined = mainRequests.flat().map(item => item.content ?? '').join('\n');
+    assert.ok(mainJoined.includes(mainNote), '正文请求应带正文附注');
+    assert.ok(!mainJoined.includes(variableNote), '正文请求不得带变量附注');
+
+    assert.ok(variableRequests.length > 0, '应发出变量更新请求');
+    const variableJoined = variableRequests.flat().map(item => item.content ?? '').join('\n');
+    assert.ok(variableJoined.includes(variableNote), '变量请求应带变量附注');
+    assert.ok(!variableJoined.includes(mainNote), '变量请求不得带正文附注');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  // ---- 没写附注的楼层不写这个键 ----
+  const emptyNotes = normalizeMessageApiNotes({ mainApiNote: '   ', variableApiNote: '' });
+  assert.equal(emptyNotes, undefined, '两条都空应返回 undefined');
+  const oneNote = normalizeMessageApiNotes({ mainApiNote: ' 只有正文 ', variableApiNote: '  ' });
+  assert.deepEqual(oneNote, { mainApiNote: '只有正文' }, '应去掉首尾空白、只留有内容的那条');
 }
 
 async function testRemovedVariableUpdateThoughtTemplateStaysOutOfManifestAndPrompts(): Promise<void> {
@@ -6506,6 +6665,7 @@ async function run(): Promise<void> {
     ],
     ['main prompt always includes required main reply rule', testMainPromptAlwaysIncludesRequiredMainReplyRule],
     ['send bar api notes route to their own chains', testSendBarApiNotesRouteToTheirOwnChains],
+    ['api notes live on user message and survive archive round trip', testApiNotesLiveOnUserMessageAndSurviveArchiveRoundTrip],
     ['main prompt skips duplicated mapped preset sections', testMainPromptSkipsDuplicatedMappedPresetSections],
     [
       'built-in capua preset carries registered worldbook into main prompt',

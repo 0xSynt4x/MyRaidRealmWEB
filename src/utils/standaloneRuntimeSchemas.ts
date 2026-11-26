@@ -277,6 +277,17 @@ export const StandaloneRuntimeMessageRecordSchema = z.object({
       pity_count_after: z.coerce.number().int().nonnegative(),
     })
     .optional(),
+  /**
+   * 玩家发这条消息时写的两条附注（只发给正文模型 / 只发给变量更新模型），只挂在玩家楼层上。
+   * 必须是 optional —— 旧存档没有这个键 = 没有附注。
+   * 🔴 这里不登记的话，落盘校验会把不认识的键静默丢掉，附注就进不了存档。
+   */
+  api_notes: z
+    .object({
+      mainApiNote: z.string().optional(),
+      variableApiNote: z.string().optional(),
+    })
+    .optional(),
 });
 
 export const StandaloneRuntimeMessagesSchema = z.object({

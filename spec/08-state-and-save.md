@@ -176,5 +176,7 @@ IndexedDB 在磁盘压力下，浏览器**可能整体回收整个站点的数�
 `MessageRecord` 与运行时消息 Schema（`StandaloneRuntimeMessageRecordSchema`）的扩展规则：
 - `body_pages?: Array<{ text: string; raw: string; model?: string }>`：多页候选/追加页列表。
 - `body_page_index?: number`：当前翻阅的页码（0-based）。
+- `api_notes?: { mainApiNote?: string; variableApiNote?: string }`：玩家发这条消息时写的两条附注，只挂在玩家楼层上；两条都空不写这个键。详见 [`05-prompt-pipeline.md`](./05-prompt-pipeline.md)「发送栏附加要求」。
 - 🔴 **所有新增字段必须是 `.optional()`**：老存档缺少这些字段时必须能够无损加载，读取层自动归一化为单页模式。
+- 🔴 **新增楼层字段必须在 `StandaloneRuntimeMessageRecordSchema` 里登记**：该校验默认丢弃不认识的键，只在 `MessageRecord` 接口上加字段而不登记，落盘时会被静默丢掉（表现为「界面上有、刷新后没了」）。
 - 🔴 **当前页镜像原则**：`content_text` 与 `raw_content` 永远镜像 `body_pages[body_page_index]`，保证任何只读正文的外部系统（变量更新、下一轮历史、图文提取、草稿编辑）天然跟着当前页走。

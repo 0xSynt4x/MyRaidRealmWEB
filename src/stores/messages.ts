@@ -101,6 +101,17 @@ export interface MessageRecord {
     qualities: string[];
     pity_count_after: number;
   };
+  /**
+   * 玩家发这条消息时在发送栏写的两条附注，只挂在玩家楼层上。
+   * - mainApiNote：只发给正文模型；
+   * - variableApiNote：只发给变量更新模型。
+   * 两条都为空的楼层不写这个键；旧存档没有这个键 = 没有附注。
+   * 随楼层进存档，重新生成 / 重试变量更新 / 重新发送都从这里取，不读发送栏。
+   */
+  api_notes?: {
+    mainApiNote?: string;
+    variableApiNote?: string;
+  };
 }
 
 interface MainReplyStreamingContext {
