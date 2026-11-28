@@ -109,6 +109,10 @@ function setScrollBottom() {
 function canAutoSnap(force = false): boolean {
   if (!settingsStore.autoScroll) return false;
 
+  // 用户正在编辑楼层：他自己的输入不该触发拉底。
+  // 长回复的编辑框很高，输入时高度一变，拉底会把光标视口推到这条回复顶端。
+  if (messagesStore.editingMessageId !== null) return false;
+
   const el = historyRef.value;
   if (!el) return false;
 

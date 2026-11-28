@@ -149,6 +149,7 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
       '打开选项后自行发送，选项面板会自动收起',
       '生图中刷新页面不再卡住，可重新生成',
       '生图提示词可选中文或英文',
+      '编辑长回复时打字不再跳到顶部',
     ],
   },
 ];

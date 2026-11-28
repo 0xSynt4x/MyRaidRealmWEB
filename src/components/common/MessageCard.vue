@@ -526,14 +526,22 @@ const isEditing = computed(() => messagesStore.isEditing(props.message.message_i
 const editContent = ref('');
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
+// 编辑框自适应高度：一步写到位，不先塌成 auto。
+// 框比屏幕高时，先设 auto 会让整页高度猛减、触发自动滚动拉底，光标视口就被推到这条回复顶端。
 function resizeEditTextarea() {
   const textarea = textareaRef.value;
   if (!textarea) {
     return;
   }
 
-  textarea.style.height = 'auto';
-  textarea.style.height = `${textarea.scrollHeight}px`;
+  const nextHeight = textarea.scrollHeight;
+  const current = parseFloat(textarea.style.height);
+  // scrollHeight 是整数像素；高度没变就不写，避免每次输入都触发一次重排
+  if (current === nextHeight) {
+    return;
+  }
+
+  textarea.style.height = `${nextHeight}px`;
 }
 
 // 监听编辑状态变化，初始化编辑内容
@@ -1202,7 +1210,10 @@ function handleEditInput() {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   box-sizing: border-box;
-  transition: all var(--motion-fast);
+  /* 只过渡边框与阴影；高度不参与动画，否则每次输入都拖一个动画尾巴 */
+  transition:
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast);
 }
 
 .edit-textarea:focus {
