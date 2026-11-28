@@ -358,8 +358,14 @@ function renderStandaloneLocalContentAsset(
     snapshotStatData: renderContext.snapshotStatData,
     compactSnapshot: renderContext.compactSnapshot,
   });
+  // 中文提示词模式：规则原文整段照发，只在末尾追加一句让 AI 用中文写。
+  // 规则文件本身不动，英文模式与之前完全一致。
+  const withLanguageOverride =
+    asset.id === 'plot-text-to-image' && renderContext.extraVars?.image_prompt_language === 'zh'
+      ? `${replaced.trimEnd()}\n\n保持格式并用中文回复`
+      : replaced;
   return {
-    content: normalizeLineEndings(replaced),
+    content: normalizeLineEndings(withLanguageOverride),
     warning: scripted.warning,
   };
 }
