@@ -5,10 +5,10 @@
 
 每次回复在正文中插入 **2 处**生图提示词，格式固定为：
 
-image### [英文提示词] ###
+image### [<%= (typeof image_prompt_language !== 'undefined' && image_prompt_language) === 'zh' ? '中文提示词' : '英文提示词' %>] ###
 
 - **位置**：紧跟在对应剧情段落之后，与该段内容匹配
-- **语言**：`image###` 与 `###` 之间一律写英文
+- **语言**：`image###` 与 `###` 之间一律写<%= (typeof image_prompt_language !== 'undefined' && image_prompt_language) === 'zh' ? '中文，用自然语言描述画面' : '英文' %>
 - **次数**：一般 2 处；剧情不足以支撑 2 段画面时只出 1 处，**不要硬凑**
 - **不要**在提示词正文里出现 `###` 符号（会被当成结束标记截断）
 

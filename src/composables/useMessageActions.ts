@@ -262,6 +262,11 @@ export function useMessageActions() {
         localContentBuiltinContentOverrides: settingsStore.standaloneLocalContent.builtinAssetContentOverrides,
         localContentCustomEntries: setupStore.customWorldbookEntries,
         selectedPreset: setupStore.selectedPreset,
+        // NovelAI 吃英文标签流，中文它不认：后端是它时无视开关，强制英文
+        imagePromptLanguage:
+          settingsStore.imageGeneration.backend === 'novelai'
+            ? 'en'
+            : settingsStore.imageGeneration.promptLanguage,
         snapshotTrim: settingsStore.snapshotTrim,
         bodyRequestCount: settingsStore.bodyRequestCount,
         stageSummary: stageSummaryState.stageSummary,

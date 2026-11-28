@@ -75,7 +75,7 @@
         class="aux-btn"
         :class="{ active: showOptions }"
         :title="showOptions ? t('actionBar.collapseOptions') : t('actionBar.expandOptions')"
-        :disabled="isInputLocked"
+        :disabled="isInputLocked && !showOptions"
         @click="toggleOptions"
       >
         <i :class="showOptions ? 'ti ti-chevron-down' : 'ti ti-list'"></i>
@@ -225,6 +225,18 @@ const isInputLocked = computed(() => standaloneMainGenerationBusy.value || isPre
 // 控制选项展开状态
 const showOptions = ref(false);
 
+// 切换键：面板开着时随时可合（锁着也行，否则生成中合不上）；
+// 合着时只有输入未锁才能开，避免生成中点开上一轮的旧选项。
+function toggleOptions() {
+  if (showOptions.value) {
+    showOptions.value = false;
+    return;
+  }
+  if (!isInputLocked.value) {
+    showOptions.value = true;
+  }
+}
+
 // 用于强制刷新 options 的响应式变量
 const optionsRefreshKey = ref(0);
 
@@ -254,10 +266,6 @@ async function runStandaloneAssistantTurn(text: string) {
       );
     }
   }
-}
-
-function toggleOptions() {
-  showOptions.value = !showOptions.value;
 }
 
 function parseActionOptions(): ActionOption[] {
@@ -642,6 +650,9 @@ async function handleSend() {
     await runSlashCommand(highlighted ? `${SLASH_COMMAND_PREFIX}${highlighted.name}` : text);
     return;
   }
+
+  // 确认要发就先收面板：不等发送前自动保存，免得保存期间面板挂着、切换键又锁着，合不上
+  showOptions.value = false;
 
   // 发送前：若存在任意楼层编辑中，先自动保存
   const readyToSend = await preSendAutoSaveEditing();

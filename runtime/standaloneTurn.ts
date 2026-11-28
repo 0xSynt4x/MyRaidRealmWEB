@@ -104,6 +104,8 @@ export type StandaloneLocalTurnInput = {
   localContentBuiltinContentOverrides: StandaloneBuiltinAssetContentOverrideMap;
   /** 玩家在设置里手动添加的条目；没选预设时靠它把内容送进提示词 */
   localContentCustomEntries?: LocalContentEntryConfig[];
+  /** 生图提示词语言：'en' | 'zh'。只影响 ComfyUI 那条生图规则里的语言说明；缺省英文 */
+  imagePromptLanguage?: 'en' | 'zh';
   selectedPreset?: PresetConfig | null;
   /** 发送前快照裁剪开关；缺省用默认值（全开） */
   snapshotTrim?: StandaloneSnapshotTrimSettings;
@@ -843,6 +845,7 @@ export function buildMainTurnPrompt(input: StandaloneLocalTurnInput): Standalone
       worldDifficulty: input.worldDifficulty,
       snapshotStatData: snapshotForSend.snapshot,
       compactSnapshot: snapshotForSend.compact,
+      extraVars: { image_prompt_language: input.imagePromptLanguage ?? 'en' },
     },
   });
   return {

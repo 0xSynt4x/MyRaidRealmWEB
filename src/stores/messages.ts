@@ -315,12 +315,38 @@ export const useMessagesStore = defineStore('messages', () => {
         : normalizeRecordForDisplay(record),
     );
     messages.value = repairStandaloneSnapshots(dedupeMessageRecords(displayReadyRecords));
+    settleInterruptedGeneratedImages();
     // 换存档 / 重载窗口时清掉落地信号：否则历史消息里恰好同号的那条会被当成「刚落地」，
     // 把旧提示词一股脑拉去出图。
     lastSettledMessageId.value = null;
     persistStandaloneMessagesState();
     isLoading.value = false;
     console.info(`[MessagesStore] standalone 消息已加载 count=${messages.value.length}`);
+  }
+
+  /**
+   * 加载时收口：存档里残留的「正在生成」图片状态一律翻成「已放弃」。
+   * 出图请求只活在内存里，刷新 / 重开之后早已不在，这种状态永远不会被翻页；
+   * 「放弃」又是靠掐断请求实现的，没有请求就点不动 —— 不收口就永远卡在生成中。
+   * 只在加载这一刻做：正在跑的请求不经过这里，不会被误伤。
+   */
+  function settleInterruptedGeneratedImages() {
+    const canceledText =
+      useSettingsStore().locale === 'en' ? 'Canceled - you can generate again' : '已放弃，可重新生成';
+    let settledCount = 0;
+
+    messages.value.forEach(message => {
+      if (!message.generated_images?.some(image => image.status === 'running')) return;
+
+      message.generated_images = message.generated_images.map(image =>
+        image.status === 'running' ? { ...image, status: 'error' as const, error: canceledText } : image,
+      );
+      settledCount += 1;
+    });
+
+    if (settledCount > 0) {
+      console.info(`[MessagesStore] 已收口 ${settledCount} 层残留的「正在生成」图片状态 reason=interrupted_on_load`);
+    }
   }
 
   function persistStandaloneMessagesState() {

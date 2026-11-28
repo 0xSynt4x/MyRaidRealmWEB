@@ -48,6 +48,28 @@
         </div>
         <span class="row-value status">{{ t('settings.imageGeneration.backendHint') }}</span>
       </div>
+
+      <!-- 提示词语言：AI 在正文里写的生图提示词用中文还是英文。NovelAI 只认英文标签 → 置灰 -->
+      <div class="setting-row stacked" :class="{ 'is-locked': isNovelAiBackend }">
+        <span class="row-label">{{ t('settings.imageGeneration.promptLanguage') }}</span>
+        <div class="backend-options">
+          <label class="backend-option">
+            <input v-model="imageGeneration.promptLanguage" type="radio" value="en" :disabled="isNovelAiBackend" />
+            <span>{{ t('settings.imageGeneration.promptLanguageEn') }}</span>
+          </label>
+          <label class="backend-option">
+            <input v-model="imageGeneration.promptLanguage" type="radio" value="zh" :disabled="isNovelAiBackend" />
+            <span>{{ t('settings.imageGeneration.promptLanguageZh') }}</span>
+          </label>
+        </div>
+        <span class="row-value status">
+          {{
+            isNovelAiBackend
+              ? t('settings.imageGeneration.promptLanguageHintNovelAi')
+              : t('settings.imageGeneration.promptLanguageHintComfyUi')
+          }}
+        </span>
+      </div>
     </template>
 
     <!-- ─────────────── 本地 ComfyUI ─────────────── -->

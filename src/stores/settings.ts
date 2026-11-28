@@ -163,21 +163,30 @@ function normalizeStylePresetId(value: unknown, fallback: string): string {
 /** 生图后端：本地 ComfyUI 走本机服务，NovelAI 走云端兼容接口 */
 export type ImageBackend = 'comfyui' | 'novelai';
 
-/** 生图总开关 + 当前生效的后端 + 自动出图 */
+/** 生图提示词语言：英文 / 中文（部分模型经 qwen 解析，能听懂中文自然语言） */
+export type ImagePromptLanguage = 'en' | 'zh';
+
+/** 生图总开关 + 当前生效的后端 + 自动出图 + 提示词语言 */
 export interface ImageGenerationSettings {
   /** 关掉后 AI 不写生图提示词，消息里也不显示出图按钮 */
   enabled: boolean;
   backend: ImageBackend;
   /** 开着时正文里一出现生图提示词就自动出图，不用手点；关着维持「手动点按钮」的原样 */
   autoGenerate: boolean;
+  /** AI 在正文里写生图提示词用什么语言；NovelAI 标签流只认英文，后端为它时强制英文 */
+  promptLanguage: ImagePromptLanguage;
 }
 
 export function createDefaultImageGenerationSettings(): ImageGenerationSettings {
-  return { enabled: false, backend: 'comfyui', autoGenerate: false };
+  return { enabled: false, backend: 'comfyui', autoGenerate: false, promptLanguage: 'en' };
 }
 
 export function normalizeImageBackend(value: unknown): ImageBackend {
   return value === 'novelai' ? 'novelai' : 'comfyui';
+}
+
+export function normalizeImagePromptLanguage(value: unknown): ImagePromptLanguage {
+  return value === 'zh' ? 'zh' : 'en';
 }
 
 /**
@@ -194,6 +203,8 @@ export function resolveStoredImageGenerationSettings(
       backend: normalizeImageBackend(raw.backend),
       // 老配置没有这一项 —— 默认关，行为与加开关之前完全一致
       autoGenerate: Boolean(raw.autoGenerate ?? false),
+      // 老配置没有这一项 —— 默认英文，与加开关之前一致
+      promptLanguage: normalizeImagePromptLanguage(raw.promptLanguage),
     };
   }
 
@@ -201,6 +212,7 @@ export function resolveStoredImageGenerationSettings(
     enabled: Boolean(stored?.comfyUi?.enabled ?? false),
     backend: 'comfyui',
     autoGenerate: false,
+    promptLanguage: 'en',
   };
 }
 
