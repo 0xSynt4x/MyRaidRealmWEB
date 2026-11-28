@@ -38,7 +38,10 @@ import {
   type StandaloneProviderChatMessage,
   type StandaloneProviderReply,
 } from '../src/utils/standaloneProviderApi';
-import { formatMessageContentForDisplay } from '../src/utils/messageFormatting';
+import {
+  formatMessageContentForDisplay,
+  stripImagePromptBlocksForRequest,
+} from '../src/utils/messageFormatting';
 import { normalizeLineEndingsTrimmed as normalizeLineEndings } from '../src/utils/textNormalize';
 import {
   lotteryItemSkillRulesTemplate,
@@ -430,7 +433,8 @@ function resolveStandaloneRecentHistoryMessages(input: {
     .filter(message => !message.lottery)
     .map(message => ({
       role: message.role,
-      content: (message.content_text || message.raw_content || '（空）').trim() || '（空）',
+      // 生图提示词与思维链只在发送前剥掉，界面显示不动
+      content: stripImagePromptBlocksForRequest(message.content_text || message.raw_content || '（空）') || '（空）',
     }));
 }
 
@@ -1038,7 +1042,7 @@ function buildStandaloneVariableUpdatePromptSections(input: {
     compact: snapshotForSend.compact,
   });
   const previousUserPrompt = input.latestUserMessage.content_text.trim() || input.latestUserMessage.raw_content.trim();
-  const assistantContentPrompt = input.assistantContentText.trim();
+  const assistantContentPrompt = stripImagePromptBlocksForRequest(input.assistantContentText);
   // Fix 4：当商城刷新被触发时，在元指令顶部注入最高优先级任务，避免刷新要求被埋没在
   // mvuUpdatePrompt 中段而被模型忽略（表现为“商城无刷新内容”）。
   const shopRefreshTriggered = Boolean(

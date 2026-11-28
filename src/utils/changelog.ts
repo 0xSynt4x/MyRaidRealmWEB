@@ -140,6 +140,10 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
     date: '261127',
     items: ['附注要求随楼层保存进存档', '发送后附注框自动清空', '楼层上可查看修改附注'],
   },
+  {
+    date: '261129',
+    items: ['主回复完成即可打字选选项，不必等变量更新', '生成中按回车不再中断回复，停止请点按钮', '生图提示词与思维链不再发给 AI'],
+  },
 ];
 
 /** 第 `index` 条（从 0 起）对应的版本号 */

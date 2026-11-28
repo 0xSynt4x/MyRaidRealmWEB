@@ -198,6 +198,18 @@ export interface MessageContentSegment {
 }
 
 /**
+ * 发送前剥离：去掉 image### 生图提示词与 <imgthink> 思考草稿，不留占位。
+ * 只用于拼请求，不影响界面显示（界面走 splitMessageContentSegments）。
+ */
+export function stripImagePromptBlocksForRequest(text: string): string {
+  return normalizeLineEndings(text)
+    .replace(/<imgthink>[\s\S]*?<\/imgthink>/gi, '')
+    .replace(/image###[\s\S]*?(?:###|$)/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
  * 把正文按 image### 生图提示词标记切成片段，顺带去掉 <imgthink> 思考草稿块。
  * 提示词本身不会出现在 html 里，改由图片槽展示。
  */

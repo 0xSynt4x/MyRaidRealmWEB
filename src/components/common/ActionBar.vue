@@ -109,7 +109,7 @@
         :placeholder="t('actionBar.inputPlaceholder')"
         :disabled="isInputLocked"
         rows="1"
-        @keydown.enter.exact.prevent="handleSend"
+        @keydown.enter.exact.prevent="handleEnterKey"
         @keydown.tab.exact="handleTabComplete"
         @keydown.up.exact="handleCommandArrowKey($event, -1)"
         @keydown.down.exact="handleCommandArrowKey($event, 1)"
@@ -218,7 +218,9 @@ const isGenerating = computed(
     busySources.value.size > 0 ||
     isPreparingSend.value,
 );
-const isInputLocked = computed(() => isGenerating.value);
+// 输入锁只看主 API：主回复写进消息列表后，输入框、三个辅助键即可用（选项此时已是本轮内容）；
+// 变量更新 / 存档在后台收尾，不影响输入。停止只能点发送键，回车在生成期间不再触发任何动作。
+const isInputLocked = computed(() => standaloneMainGenerationBusy.value || isPreparingSend.value);
 
 // 控制选项展开状态
 const showOptions = ref(false);
@@ -609,6 +611,18 @@ async function runSlashCommand(raw: string): Promise<boolean> {
     default:
       return false;
   }
+}
+
+/**
+ * 回车：生成期间不触发任何动作（既不发送也不停止，无提示），空闲时才发送。
+ * 停止生成只能点发送键。
+ */
+async function handleEnterKey() {
+  if (isGenerating.value) {
+    return;
+  }
+
+  await handleSend();
 }
 
 async function handleSend() {
