@@ -1,11 +1,40 @@
 # Changelog
 
-本项目所有值得注意的变更都会记录在此文件。
+All notable changes to **MyRaidRealm** are documented here.
 
-**一次提交对应一条记录**，按提交时间从早到晚排列；同一天的提交归在同一个日期小节下。
-每条记录带原始提交标题，改动内容按 `Added` / `Changed` / `Fixed` / `Removed` 归类。
+This changelog follows [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) and
+[Semantic Versioning](https://semver.org/). New work goes under `[Unreleased]`; each online release
+moves those notes into a dated `x.y.z` section. One release gets one entry, regardless of commit count.
+Git hashes and commit numbers are not release versions.
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
+## [Unreleased]
+
+## [1.30.1] - 2026-12-01
+
+### Changed
+
+- 应用版本统一使用 SemVer；发布说明与玩家更新日志在最终构建前更新，避免部署旧产物。
+
+### Fixed
+
+- 修复 Farkle AI 未使用所选目标分数，导致高分档位中达到 4000 分后过早存分。
+- 发布校验覆盖完整产物与 Pages Functions，避免漏掉外置资源变化。
+
+## [1.30.0] - 2026-11-29
+
+### Added
+
+- 主回复结束后可继续输入和选择；生图提示词语言支持中文。
+
+### Changed
+
+- AI 请求不再包含生图提示词与思维链；选项面板在玩家发送后自动收起。
+
+### Fixed
+
+- 修复刷新后生图状态卡住，以及编辑长回复时输入跳到顶部。
+
+<!-- 以下日期分组是采用发布版日志前保留的历史记录；不再作为新版本条目模板。 -->
 
 ## 2026-07-07
 

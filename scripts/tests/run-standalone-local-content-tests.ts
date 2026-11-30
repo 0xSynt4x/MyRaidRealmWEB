@@ -42,6 +42,12 @@ import {
 } from '../../src/utils/standaloneLocalContent';
 import { migrateLegacyPresetLocalContent } from '../../src/utils/legacyPresetCompat';
 import { parseStreamingTaggedAssistantReply, parseTaggedAssistantReply } from '../../src/utils/taggedReply';
+import {
+  getChangelogEntries,
+  getCurrentVersion,
+  markChangelogSeen,
+  shouldShowChangelog,
+} from '../../src/utils/changelog';
 import { capuaBloodSandPresets } from '../../src/presets/capua-blood-sand';
 import type { PresetConfig } from '../../src/presets/types';
 import {
@@ -6550,8 +6556,30 @@ function testTaggedReplySupportsThinkTagAliases(): void {
   assert.equal(mixedParsed.thinkContent, '短思考\n\n长思考');
 }
 
+function testChangelogVisibilityTracksNotesNotAppVersion(): void {
+  resetStandaloneTestEnvironment();
+  const runtime = globalThis as typeof globalThis & { __APP_VERSION__: string };
+  const originalVersion = runtime.__APP_VERSION__;
+  assert.equal(getCurrentVersion(), originalVersion);
+  assert.equal(shouldShowChangelog(), true);
+  assert.ok(getChangelogEntries()[0]?.items.length);
+
+  markChangelogSeen();
+  assert.equal(shouldShowChangelog(), false);
+  assert.notEqual(localStorage.getItem('th1980s:changelog-seen-version'), originalVersion);
+
+  runtime.__APP_VERSION__ = '99.99.99';
+  try {
+    assert.equal(getCurrentVersion(), '99.99.99');
+    assert.equal(shouldShowChangelog(), false);
+  } finally {
+    runtime.__APP_VERSION__ = originalVersion;
+  }
+}
+
 async function run(): Promise<void> {
   const tests = [
+    ['changelog visibility tracks player notes, not app version', testChangelogVisibilityTracksNotesNotAppVersion],
     ['passes through plain text', testPassesThroughPlainText],
     ['standalone message formatting supports rich text', testStandaloneMessageFormattingSupportsRichText],
     ['standalone auxiliary formatting supports rich text', testStandaloneAuxiliaryFormattingSupportsRichText],

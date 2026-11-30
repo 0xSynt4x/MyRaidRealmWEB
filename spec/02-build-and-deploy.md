@@ -85,6 +85,8 @@ dist/
 
 - 主产物 `dist/` 部署到 **Cloudflare Pages**，自定义域名 `myraidrealms.cc.cd`。
 - 预设包随 `dist/` 一起部署，走同域路径（详见 `07-presets.md`）。
+- Pages Functions 放在项目根 `functions/`，也会随部署一同发布；发布差异判断须覆盖整个 `dist/` 与 `functions/`，不能只比较 `dist/index.html`。
+- `package.json` 的 `version` 是唯一应用版本源，构建注入首页；开发者发布日志按 SemVer 记录，玩家日志改动必须在最终 build 前完成。
 - 🔴 **分发只有「整目录部署到线上」这一条路**，没有「下载单个 HTML 到本地玩」的通道。
   `dist/index.html` 引用了同级 `assets/`（30 个文件）与 `preset-package/`，脱离它们打不开完整游戏。
 

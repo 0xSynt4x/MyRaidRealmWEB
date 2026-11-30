@@ -21,8 +21,8 @@ pnpm watch          # 开发模式，监听重建
 
 ```bash
 pnpm typecheck      # 类型检查，应为 0 错误
-pnpm lint           # ESLint，应为 0 error（warning 为已知技术债）
 pnpm test           # 测试脚本
+pnpm lint           # ESLint，应为 0 error（warning 为已知技术债）
 pnpm build          # 构建应成功
 ```
 
@@ -84,39 +84,35 @@ pnpm lint:fix       # 自动修复可修复的 lint 问题
 
 ## Changelog 约定
 
-`CHANGELOG.md` **按提交记录**，不是按版本或按部署记录。
+`CHANGELOG.md` 按**发布版本**记录变更，遵循 Keep a Changelog；应用版本遵循 SemVer，不按 Git 提交逐条记账。
 
-- **每次提交都要补一条**，和代码放在同一个工作区里一起改，不要攒一批事后补。
-- 一条记录对应一次提交，按时间从早到晚排列；同一天的提交归在同一个日期小节（`## YYYY-MM-DD`）下。
-- 条目标题写成 `### <提交标题>`，正文用 `Added`/`Changed`/`Fixed`/`Removed`
-  分类列出改动。合并提交（merge）也要留一条，写明合并了哪两条线、冲突怎么解的。
-- 内容写「改了什么 + 为什么 + 影响哪个功能」，关键处带上实测数据（体积、字符数、条数）；
-  纯排版、依赖升级这类改动一行带过即可。
+- 开发中的重要变更写在 `## [Unreleased]` 下，按 `Added` / `Changed` / `Fixed` / `Removed` 分类；多个提交合并成一份发布说明。
+- 真正上线时才更新 `package.json` 的 `version`，并将未发布内容归入 `## [x.y.z] - YYYY-MM-DD`（新版本在前）；同一版本只保留一节。
+- 不兼容变更升主版本；兼容的新功能升次版本；兼容的修复升补丁版本。纯文档、仅提交或推送不升发布版本。
+- 内容写重要变化、影响和必要证据，不照抄 Git 提交标题，不写 Git 编号，不为回填编号单开提交。
+- 玩家可见变化同时更新 `src/utils/changelog.ts`。应用版本由构建从 `package.json` 注入，不能按日期组数推算；同日再次发布也要升版本。
+- **版本和两份日志必须先写好，再跑最终构建。** 构建后再改版本或玩家日志，必须重新构建；不能把旧 `dist/` 当作本次产物。
+- 既有日期时间线保留为历史记录，不再要求日志条数等于 Git 提交数。
 
-提交前自查（三条都要过）：
+发布前核对 `package.json` 的版本与本次发布标题一致、只有一条对应版本说明；检查格式：
 
 ```bash
-grep -c '^### ' CHANGELOG.md      # 应等于 git rev-list --count HEAD
-git rev-list --count HEAD
-pnpm exec prettier --check CHANGELOG.md
+node -p "require('./package.json').version"
+pnpm check:release
+pnpm exec prettier --check CHANGELOG.md package.json
 ```
-
-> ⚠️ 这条约定曾经只写在本文件里、从没被执行过 —— 2026-09-27 一次性补了 19 条历史提交。
-> 事后补齐要逐个翻提交信息、对 diff 才能写准，代价远大于当时顺手写一条。
-> **写 changelog 和改代码是同一件事的两半，不是可选的收尾步骤。**
 
 ## 部署流程
 
-分发只有「整目录部署到线上」一条路，**没有** tag / GitHub Release 通道
-（历史上的 `.github/workflows/release.yml` 已删除）。
+分发只有「整目录部署到线上」一条路，没有 tag / GitHub Release 自动发布通道。
 
-1. 确认 `CHANGELOG.md` 已按上一节的约定补齐（按提交、逐条）。
-2. 本地跑 `pnpm build`，确认 `dist/` 里同时有 `index.html`、`assets/`、`preset-package/`。
-3. 把 `dist/` **整个目录**部署到 Cloudflare Pages（自定义域名 `myraidrealms.cc.cd`）。
+1. 确认存在待上线的应用、资源或 Pages Functions 变化；纯文档变更不升版本、不重复部署。
+2. 整理版本与更新日志，执行 `typecheck → test → lint → build`；构建后检查版本、新日志和完整产物。
+3. 部署前记录完整 `dist/` 文件清单与内容指纹，并检查 `functions/`。不能只凭 `index.html` 判断有无变化；没有已验收的线上基线时不能断言无需部署。
+4. 把 `dist/` **整个目录**连同项目根的 Pages Functions 部署到 Cloudflare Pages（自定义域名 `myraidrealms.cc.cd`），验收专属地址及自定义域名。
 
 > ⚠️ 只拿 `dist/index.html` 分发会缺图、也加载不到开局预设——它引用了同级
-> `assets/`（30 个文件）与 `preset-package/`。玩家一律通过线上网址访问，
-> **不支持**下载 HTML 到本地玩。
+> `assets/` 与 `preset-package/`。玩家一律通过线上网址访问，**不支持**下载 HTML 到本地玩。
 
 ## 已知技术债
 

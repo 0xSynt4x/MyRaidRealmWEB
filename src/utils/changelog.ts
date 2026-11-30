@@ -1,26 +1,21 @@
 /**
  * 玩家视角的更新日志。
  *
- * 与仓库根目录的 `CHANGELOG.md` 是两回事：那份给开发者看（带提交哈希、内部实现细节、
- * 目录名），这份只写玩家能感知的变化，会被打进产物、在首页的更新日志弹窗里展示。
+ * 与仓库根目录的 `CHANGELOG.md` 是两回事：那份记录开发者可读的发布说明，这份只写玩家能感知的变化，
+ * 会被打进产物、在首页的更新日志弹窗里展示。
  *
- * 维护方式：在 `CHANGELOG_SOURCE` 末尾追加一条即可，版本号按序号自动算，不用手改版本常量。
- * 约定：日期写 YYMMDD；每条改动控制在 15 字以内；只写玩家看得见的变化。
+ * 维护方式：只在 `CHANGELOG_SOURCE` 追加玩家看得见的条目；版本号从 `package.json` 构建注入，
+ * 每次上线按 SemVer 更新 package.json。日期写 YYMMDD；每条改动控制在 15 字以内。
  */
 
 export interface ChangelogEntry {
-  /** 版本号，形如 `1.10` */
-  version: string;
   /** 日期，YYMMDD */
   date: string;
   /** 当天玩家能感知的改动，每条不超过 15 字 */
   items: string[];
 }
 
-/** 版本号基数：最早一条为 1.00，之后每追加一条 +0.01 */
-const BASE_VERSION_CENT = 100;
-
-/** 本地存储键：记住玩家已经看过哪个版本的更新日志 */
+/** 本地存储键：记住玩家已经看过哪组更新日志 */
 const SEEN_VERSION_STORAGE_KEY = 'th1980s:changelog-seen-version';
 
 /** 按时间从早到晚排列，新条目追加在末尾 */
@@ -152,43 +147,44 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
       '编辑长回复时打字不再跳到顶部',
     ],
   },
+  { date: '261201', items: ['修复骰子AI高分局过早存分'] },
 ];
-
-/** 第 `index` 条（从 0 起）对应的版本号 */
-function formatVersion(index: number): string {
-  return ((BASE_VERSION_CENT + index) / 100).toFixed(2);
-}
 
 /** 全部更新日志，最新在最前 */
 export function getChangelogEntries(): ChangelogEntry[] {
-  return CHANGELOG_SOURCE.map((entry, index) => ({
-    version: formatVersion(index),
+  return CHANGELOG_SOURCE.map(entry => ({
     date: entry.date,
     items: [...entry.items],
   })).reverse();
 }
 
-/** 当前版本号（最新一条的版本） */
+/** 当前发布版本，源自 package.json */
 export function getCurrentVersion(): string {
-  return formatVersion(CHANGELOG_SOURCE.length - 1);
+  return __APP_VERSION__;
+}
+
+/** 最新玩家日志内容标记：同日追加文案也能识别，不因纯内部 SemVer 更新而重弹 */
+function getCurrentChangelogMarker(): string {
+  const latest = CHANGELOG_SOURCE[CHANGELOG_SOURCE.length - 1];
+  return latest ? JSON.stringify([latest.date, latest.items]) : '';
 }
 
 /**
- * 是否该弹更新日志：当前版本没看过才弹。
+ * 是否该弹更新日志：最新玩家日志内容没看过才弹。
  * 本地存储读不到（隐私模式等）时按「该弹」处理，宁可多弹一次也别漏掉新版本说明。
  */
 export function shouldShowChangelog(): boolean {
   try {
-    return localStorage.getItem(SEEN_VERSION_STORAGE_KEY) !== getCurrentVersion();
+    return localStorage.getItem(SEEN_VERSION_STORAGE_KEY) !== getCurrentChangelogMarker();
   } catch {
     return true;
   }
 }
 
-/** 记下玩家已看过当前版本，下次打开不再弹 */
+/** 记下玩家已看过最新更新日志，下次打开不再弹 */
 export function markChangelogSeen(): void {
   try {
-    localStorage.setItem(SEEN_VERSION_STORAGE_KEY, getCurrentVersion());
+    localStorage.setItem(SEEN_VERSION_STORAGE_KEY, getCurrentChangelogMarker());
   } catch {
     // 本地存储不可用时静默跳过：下次打开再弹一次而已，不影响游戏
   }

@@ -17,7 +17,8 @@
 - [ ] 本地已运行 `pnpm test` 且通过（判据是日志里的通过条数，不是退出码）
 - [ ] 本地已运行 `pnpm build` 且成功
 - [ ] 涉及行为变更时已在浏览器中手动验证（本地起静态服务器访问整个 `dist/`，或线上页面）
-- [ ] **每次提交都已在 `CHANGELOG.md` 补一条**（`grep -c '^### ' CHANGELOG.md` 应等于 `git rev-list --count HEAD`）
+- [ ] 有重要变更时已记入 `CHANGELOG.md` 的 `[Unreleased]`，纯内部改动可注明不适用
+- [ ] 有玩家可见变化时已更新 `src/utils/changelog.ts`，否则不补玩家日志
 
 ## 相关 Issue / Related issues
 

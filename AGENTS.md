@@ -28,7 +28,7 @@
 
 - 验证范围与风险相称；高耦合改动必须验关键路径。
 - 🔴 **「CI 绿」≠「测试全过」** —— 看日志里的通过条数与汇总行，不看退出码。
-- 提交前跑齐 `typecheck → test → lint → build`，同步补 `CHANGELOG.md`（约定见 `CONTRIBUTING.md`）。
+- 提交前跑齐 `typecheck → test → lint → build`；重要变更记入 `CHANGELOG.md` 的 `[Unreleased]`，正式发布时按 SemVer 归档（约定见 `CONTRIBUTING.md`）。
 
 ## 五、细则在哪（按需读，别通读）
 

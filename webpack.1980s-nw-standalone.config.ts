@@ -11,6 +11,8 @@ import webpack from 'webpack';
 const HTMLInlineCSSWebpackPlugin = require('html-inline-css-webpack-plugin').default;
 
 const projectRoot = __dirname;
+const appVersion = (JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8')) as { version: string })
+  .version;
 const entryScript = path.join(projectRoot, 'src/index.ts');
 const entryHtml = path.join(projectRoot, 'src/index.html');
 const outputDirectory = path.join(projectRoot, 'dist');
@@ -257,6 +259,7 @@ export default (_env: unknown, argv: { mode?: 'development' | 'production' }): w
       __VUE_OPTIONS_API__: false,
       __VUE_PROD_DEVTOOLS__: false,
       __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false,
+      __APP_VERSION__: JSON.stringify(appVersion),
       // 开发期自检开关（见 src/utils/standaloneStorage.ts 的缓存名单检查）。
       // 生产构建折成 false，自检那一段会被压缩器摇掉，不进产物。
       __STANDALONE_DEV__: JSON.stringify(argv.mode !== 'production'),

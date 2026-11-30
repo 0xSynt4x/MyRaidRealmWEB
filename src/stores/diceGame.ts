@@ -736,6 +736,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
         npcTotalScore: npc.value.totalScore,
         playerTotalScore: player.value.totalScore,
         npc: selectedNpc.value,
+        targetScore: targetScore.value,
       });
 
       npcActionText.value = decision.description;

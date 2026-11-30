@@ -10,6 +10,7 @@ const ts = require('typescript');
 
 globalThis.z = require('zod');
 globalThis._ = require('lodash');
+globalThis.__APP_VERSION__ = require('../../package.json').version;
 
 const originalResolveFilename = Module._resolveFilename;
 Module._resolveFilename = function patchedResolveFilename(request, parent, isMain, options) {

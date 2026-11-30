@@ -217,7 +217,7 @@ const emit = defineEmits<{
 const { isFullscreen, toggleFullscreen } = useFullscreen();
 const { t } = useI18n();
 
-/** 当前版本号，右下角常驻显示。版本定义在 utils/changelog，跟更新日志同源 */
+/** 当前应用版本，构建时从 package.json 注入 */
 const appVersion = getCurrentVersion();
 
 // 封面动态背景（写实底图 + 分层动效）
