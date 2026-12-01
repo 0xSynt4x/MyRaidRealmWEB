@@ -148,6 +148,7 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
     ],
   },
   { date: '261201', items: ['修复骰子AI高分局过早存分'] },
+  { date: '261202', items: ['修复骰子重开串局加分'] },
 ];
 
 /** 全部更新日志，最新在最前 */

@@ -1,3 +1,4 @@
+import { diceGameTurnIsolationTests } from './dice-game-turn-isolation-tests';
 import assert from 'node:assert/strict';
 import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
@@ -6579,6 +6580,7 @@ function testChangelogVisibilityTracksNotesNotAppVersion(): void {
 
 async function run(): Promise<void> {
   const tests = [
+    ...diceGameTurnIsolationTests,
     ['changelog visibility tracks player notes, not app version', testChangelogVisibilityTracksNotesNotAppVersion],
     ['passes through plain text', testPassesThroughPlainText],
     ['standalone message formatting supports rich text', testStandaloneMessageFormattingSupportsRichText],

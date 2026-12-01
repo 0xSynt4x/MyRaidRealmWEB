@@ -50,6 +50,10 @@ export const useDiceGameStore = defineStore('dice-game', () => {
   const statDataStore = useStatDataStore();
   const statDataActions = useStatDataActions();
   const farkleStore = useFarkleStore();
+  let turnVersion = 0;
+  let startingGame = false;
+  let playerRollTimer: ReturnType<typeof setTimeout> | null = null;
+  let npcTurnTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ===== 游戏可见性 =====
   const visible = ref(false);
@@ -211,6 +215,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
 
   /** 重置到设置阶段 */
   function resetToSetup() {
+    cancelTurnTasks();
     gamePhase.value = GamePhase.Setup;
     selectedNpc.value = null;
     betConfig.value = { bets: [] };
@@ -456,44 +461,52 @@ export const useDiceGameStore = defineStore('dice-game', () => {
 
   /** 开局：先把永久骰子铺进 6 颗骰子，再开始对局 */
   async function startGame() {
-    if (!selectedNpc.value) return;
+    if (!selectedNpc.value || gamePhase.value !== GamePhase.Setup || startingGame) return;
 
-    // 立即扣除赌注
-    await deductBets();
+    cancelTurnTasks();
+    const version = turnVersion;
+    startingGame = true;
+    try {
+      // 立即扣除赌注
+      await deductBets();
+      if (version !== turnVersion || !selectedNpc.value) return;
 
-    autoFillPlayerDice();
+      autoFillPlayerDice();
 
-    const assignment = getDiceAssignment(selectedNpc.value.trust);
-    globalPlayerDice.value = assignment.playerDice;
+      const assignment = getDiceAssignment(selectedNpc.value.trust);
+      globalPlayerDice.value = assignment.playerDice;
 
-    player.value = {
-      type: PlayerType.Human,
-      name: '你',
-      totalScore: 0,
-      diceType: assignment.playerDice,
-    };
+      player.value = {
+        type: PlayerType.Human,
+        name: '你',
+        totalScore: 0,
+        diceType: assignment.playerDice,
+      };
 
-    npc.value = {
-      type: PlayerType.NPC,
-      name: selectedNpc.value.name,
-      totalScore: 0,
-      diceType: assignment.npcDice,
-    };
+      npc.value = {
+        type: PlayerType.NPC,
+        name: selectedNpc.value.name,
+        totalScore: 0,
+        diceType: assignment.npcDice,
+      };
 
-    gamePhase.value = GamePhase.Playing;
-    currentTurn.value = PlayerType.Human;
-    turnPhase.value = TurnPhase.Rolling;
-    turnScore.value = 0;
-    turnNumber.value = 1;
-    dice.value = [];
-    availableDiceCount.value = GAME_CONSTANTS.DICE_COUNT;
-    gameLog.value = [];
-    usedConsumables.value = [];
-    hotDiceCount.value = 0;
-    coinsEarned.value = 0;
-    hotDiceMultiplier.value = 1;
+      gamePhase.value = GamePhase.Playing;
+      currentTurn.value = PlayerType.Human;
+      turnPhase.value = TurnPhase.Rolling;
+      turnScore.value = 0;
+      turnNumber.value = 1;
+      dice.value = [];
+      availableDiceCount.value = GAME_CONSTANTS.DICE_COUNT;
+      gameLog.value = [];
+      usedConsumables.value = [];
+      hotDiceCount.value = 0;
+      coinsEarned.value = 0;
+      hotDiceMultiplier.value = 1;
 
-    addLog(`游戏开始！目标 ${targetScore.value} 分，你先手`);
+      addLog(`游戏开始！目标 ${targetScore.value} 分，你先手`);
+    } finally {
+      if (version === turnVersion) startingGame = false;
+    }
   }
 
   /** 扣除赌注 - 在游戏开始时立即执行 */
@@ -531,8 +544,9 @@ export const useDiceGameStore = defineStore('dice-game', () => {
 
   /** 玩家掷骰 */
   function playerRoll() {
-    if (currentTurn.value !== PlayerType.Human || turnPhase.value !== TurnPhase.Rolling) return;
+    if (!isCurrentTurn(turnVersion, PlayerType.Human) || turnPhase.value !== TurnPhase.Rolling) return;
 
+    const version = turnVersion;
     turnPhase.value = TurnPhase.Animating;
 
     // 保留已选中的骰子，掷出剩余的（每颗按自身类型掷）
@@ -548,7 +562,9 @@ export const useDiceGameStore = defineStore('dice-game', () => {
     dice.value = [...heldDice, ...newDice];
 
     // 短暂延迟后检查结果
-    setTimeout(() => {
+    playerRollTimer = setTimeout(() => {
+      playerRollTimer = null;
+      if (!isCurrentTurn(version, PlayerType.Human) || turnPhase.value !== TurnPhase.Animating) return;
       const unheldValues = dice.value.filter(d => !d.held).map(d => d.value);
 
       if (isFarkle(unheldValues)) {
@@ -575,7 +591,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
 
   /** 玩家切换骰子选中状态 */
   function toggleDieHold(dieId: number) {
-    if (turnPhase.value !== TurnPhase.Selecting || currentTurn.value !== PlayerType.Human) return;
+    if (!isCurrentTurn(turnVersion, PlayerType.Human) || turnPhase.value !== TurnPhase.Selecting) return;
 
     const die = dice.value.find(d => d.id === dieId);
     if (!die || die.held) return; // 已保留的不能取消
@@ -586,7 +602,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
 
   /** 玩家确认选择并继续掷骰 */
   function playerContinue() {
-    if (turnPhase.value !== TurnPhase.Selecting || currentTurn.value !== PlayerType.Human) return;
+    if (!isCurrentTurn(turnVersion, PlayerType.Human) || turnPhase.value !== TurnPhase.Selecting) return;
 
     // 获取新选中的骰子（scoring 且 justRolled 被切换的）
     const newlySelected = dice.value.filter(d => !d.held && d.scoring && !d.justRolled);
@@ -625,7 +641,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
 
   /** 玩家存分结束回合 */
   function playerBank() {
-    if (turnPhase.value !== TurnPhase.Selecting || currentTurn.value !== PlayerType.Human) return;
+    if (!isCurrentTurn(turnVersion, PlayerType.Human) || turnPhase.value !== TurnPhase.Selecting) return;
 
     // 先确认选中的骰子
     const newlySelected = dice.value.filter(d => !d.held && d.scoring && !d.justRolled);
@@ -646,8 +662,8 @@ export const useDiceGameStore = defineStore('dice-game', () => {
 
   /** Farkle 后结束回合 */
   function endFarkledTurn() {
-    if (turnPhase.value !== TurnPhase.Farkled) return;
-    checkGameEnd(currentTurn.value);
+    if (!isCurrentTurn(turnVersion, PlayerType.Human) || turnPhase.value !== TurnPhase.Farkled) return;
+    checkGameEnd(PlayerType.Human);
   }
 
   /** 检查游戏是否结束并切换回合 */
@@ -674,6 +690,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
 
   /** 切换回合 */
   function switchTurn() {
+    cancelTurnTasks();
     if (currentTurn.value === PlayerType.Human) {
       currentTurn.value = PlayerType.NPC;
       turnNumber.value++;
@@ -689,13 +706,17 @@ export const useDiceGameStore = defineStore('dice-game', () => {
 
     // 如果是NPC回合，自动开始
     if (currentTurn.value === PlayerType.NPC) {
-      setTimeout(() => npcTurn(), GAME_CONSTANTS.NPC_ACTION_DELAY);
+      const version = turnVersion;
+      npcTurnTimer = setTimeout(() => {
+        npcTurnTimer = null;
+        void npcTurn(version);
+      }, GAME_CONSTANTS.NPC_ACTION_DELAY);
     }
   }
 
   /** NPC 自动回合 */
-  async function npcTurn() {
-    if (!selectedNpc.value) return;
+  async function npcTurn(version: number) {
+    if (!isCurrentTurn(version, PlayerType.NPC) || !selectedNpc.value) return;
 
     npcActionText.value = `${npc.value.name} 正在思考...`;
 
@@ -707,6 +728,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
     while (continuePlaying) {
       // 掷骰
       await delay(GAME_CONSTANTS.NPC_ACTION_DELAY);
+      if (!isCurrentTurn(version, PlayerType.NPC)) return;
       const newDice = rollDice(currentAvailable, npc.value.diceType);
       const diceValues = newDice.map(d => d.value);
 
@@ -715,6 +737,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
       turnPhase.value = TurnPhase.Animating;
 
       await delay(GAME_CONSTANTS.ROLL_ANIMATION_DURATION);
+      if (!isCurrentTurn(version, PlayerType.NPC)) return;
 
       // 检查 Farkle
       if (isFarkle(diceValues)) {
@@ -724,6 +747,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
         addLog(`${npc.value.name} Farkle！没有得分骰子，${currentTurnScore}分清零`, 0);
 
         await delay(GAME_CONSTANTS.NPC_ACTION_DELAY);
+        if (!isCurrentTurn(version, PlayerType.NPC)) return;
         checkGameEnd(PlayerType.NPC);
         return;
       }
@@ -756,6 +780,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
       turnPhase.value = TurnPhase.Selecting;
 
       await delay(GAME_CONSTANTS.NPC_ACTION_DELAY);
+      if (!isCurrentTurn(version, PlayerType.NPC)) return;
 
       if (!decision.shouldContinue) {
         // 存分
@@ -779,11 +804,13 @@ export const useDiceGameStore = defineStore('dice-game', () => {
     }
 
     await delay(GAME_CONSTANTS.NPC_ACTION_DELAY);
+    if (!isCurrentTurn(version, PlayerType.NPC)) return;
     checkGameEnd(PlayerType.NPC);
   }
 
   /** 结束游戏 - 赌注已在开始时扣除，此处计算返还 */
   function endGame() {
+    cancelTurnTasks();
     gamePhase.value = GamePhase.Result;
 
     const playerWins = player.value.totalScore > npc.value.totalScore;
@@ -881,6 +908,7 @@ export const useDiceGameStore = defineStore('dice-game', () => {
       return;
     }
 
+    cancelTurnTasks();
     // 刷新 NPC 数据（好感度/信任度可能已变化）
     const npcData = (statDataStore.data.人物档案 as any)?.[selectedNpc.value.id];
     if (npcData) {
@@ -920,6 +948,20 @@ export const useDiceGameStore = defineStore('dice-game', () => {
   }
 
   // ===== 工具函数 =====
+
+  /** 退出、开局和换人时，使排队及等待中的旧回合全部失效。 */
+  function cancelTurnTasks() {
+    turnVersion++;
+    startingGame = false;
+    if (playerRollTimer !== null) clearTimeout(playerRollTimer);
+    if (npcTurnTimer !== null) clearTimeout(npcTurnTimer);
+    playerRollTimer = null;
+    npcTurnTimer = null;
+  }
+
+  function isCurrentTurn(version: number, playerType: PlayerType): boolean {
+    return version === turnVersion && gamePhase.value === GamePhase.Playing && currentTurn.value === playerType;
+  }
 
   function addLog(action: string, score?: number, totalAfter?: number) {
     gameLog.value.push({

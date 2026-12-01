@@ -9,6 +9,12 @@ Git hashes and commit numbers are not release versions.
 
 ## [Unreleased]
 
+## [1.30.2] - 2026-12-02
+
+### Fixed
+
+- 修复骰子小游戏退出、重开后旧掷骰与 AI 回合仍能修改新局、重复加分或错误换人的问题，并防止重复开局扣注。
+
 ## [1.30.1] - 2026-12-01
 
 ### Changed
