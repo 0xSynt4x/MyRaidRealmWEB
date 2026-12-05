@@ -78,10 +78,6 @@ const overlayPanel = computed(() => layoutStore.overlayPanel);
 
 // 处理导航点击 - 统一走 overlay 面板
 function handleNavClick(tabId: TabType) {
-  const badgeTab = getBadgeTabByNavId(tabId);
-  if (badgeTab && badgeStore.getBadgeCount(badgeTab) > 0) {
-    badgeStore.markAsRead(badgeTab);
-  }
   layoutStore.toggleOverlayPanel(tabId);
 }
 

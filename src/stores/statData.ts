@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, type Ref } from 'vue';
 import { Schema } from '../../schema/schema';
 import { loadStandaloneStatData } from '../utils/standaloneStatData';
+import { loadStandaloneRuntimeSession } from '../utils/standaloneRuntime';
 import { useBadgeStore } from './badge';
 
 type StatDataSnapshot = {
@@ -63,13 +64,25 @@ export const useStatDataStore = defineStore('stat-data', (): StatDataStore => {
   const awaitingVariableFlush = ref(false);
 
   const badgeStore = useBadgeStore();
-  badgeStore.ensureInitialized(data.value);
+  const getBadgeScopeId = () => loadStandaloneRuntimeSession()?.id ?? '';
+  badgeStore.applyDataChange(data.value, getBadgeScopeId());
 
   function applySnapshot(snapshot: ResolvedFormalPageSnapshot, reason: string) {
     formalMessageId.value = snapshot.messageId;
+    const scopeId = getBadgeScopeId();
+    const restoringHistory =
+      reason === 'archive_restore' ||
+      reason === 'setup.start-game' ||
+      reason.endsWith(':restore_snapshot') ||
+      reason.startsWith('standalone_timeline_change:');
+    if (restoringHistory) {
+      badgeStore.resetForData(snapshot.data, scopeId);
+    } else {
+      badgeStore.ensureInitialized(snapshot.data, scopeId);
+    }
 
     if (!_.isEqual(data.value, snapshot.data)) {
-      badgeStore.applyDataChange(snapshot.data);
+      if (!restoringHistory) badgeStore.applyDataChange(snapshot.data, scopeId);
       data.value = snapshot.data;
       console.info(
         `[StatDataStore] 正式账页已同步到页面 reason=${reason} formal_message_id=${snapshot.messageId} latest_message_id=${snapshot.latestMessageId}`,

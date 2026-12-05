@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { GamePhase } from '../game/farkle/types';
 import { tCurrent } from '../i18n';
-import { useBadgeStore } from './badge';
+import { useBadgeStore, type BadgeTab } from './badge';
 import { useDiceGameStore } from './diceGame';
 import { useNotificationStore } from './notification';
 import { useSettingsStore } from './settings';
@@ -34,6 +34,22 @@ export const useLayoutStore = defineStore('layout', () => {
 
   // 当前展开的 overlay 面板，null 表示无面板展开
   const overlayPanel = ref<TabType | null>(null);
+  const badgeStore = useBadgeStore();
+  function getPanelBadgeTab(tab: TabType | null): BadgeTab | null {
+    if (tab === 'profile') return 'players';
+    return tab === 'shop' || tab === 'business' || tab === 'notebook' || tab === 'characters' ? tab : null;
+  }
+  // 统一覆盖导航、人物快捷入口和程序切换；正在显示的面板不再积累未读数字。
+  watch(
+    overlayPanel,
+    (tab, previousTab) => {
+      const previousBadgeTab = getPanelBadgeTab(previousTab);
+      const badgeTab = getPanelBadgeTab(tab);
+      if (previousBadgeTab) badgeStore.setTabMuted(previousBadgeTab, false);
+      if (badgeTab) badgeStore.setTabMuted(badgeTab, true);
+    },
+    { flush: 'sync' },
+  );
   // 从右侧 NPC 缩略栏触发的人物详情目标
   const pendingNpcId = ref<string | null>(null);
   // 从右侧摘要触发的记事本目标标签
@@ -81,17 +97,6 @@ export const useLayoutStore = defineStore('layout', () => {
       overlayPanel.value = null; // 再次点击同一按钮，收回面板
     } else {
       overlayPanel.value = tab; // 点击其他按钮，切换面板
-
-      // 打开可计数面板时，清零对应角标
-      if (tab === 'shop' || tab === 'business' || tab === 'notebook' || tab === 'characters') {
-        const badgeStore = useBadgeStore();
-        badgeStore.markAsRead(tab);
-      }
-
-      if (tab === 'profile') {
-        const badgeStore = useBadgeStore();
-        badgeStore.markAsRead('players');
-      }
     }
   };
 

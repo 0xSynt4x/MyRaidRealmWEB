@@ -337,7 +337,7 @@
 
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from '../../i18n';
 import { useBadgeStore, type BadgeTab } from '../../stores/badge';
 import { useLayoutStore } from '../../stores/layout';
@@ -369,6 +369,23 @@ const isTodoSummaryExpanded = ref(false);
 const isRiskOpportunityExpanded = ref(false);
 const isWorldExpanded = ref(false);
 const isPublicOpinionExpanded = ref(false);
+
+const summarySections = [
+  ['todoSummary', isTodoSummaryExpanded],
+  ['riskOpportunity', isRiskOpportunityExpanded],
+  ['world', isWorldExpanded],
+  ['publicOpinion', isPublicOpinionExpanded],
+] as const;
+watch(
+  () => summarySections.map(([, expanded]) => expanded.value && !layoutStore.rightCollapsed),
+  visibleSections => {
+    summarySections.forEach(([tab], index) => badgeStore.setTabMuted(tab, visibleSections[index]));
+  },
+  { immediate: true, flush: 'sync' },
+);
+onBeforeUnmount(() => {
+  summarySections.forEach(([tab]) => badgeStore.setTabMuted(tab, false));
+});
 
 function toggleSurvivalExpanded() {
   isSurvivalExpanded.value = !isSurvivalExpanded.value;
@@ -548,39 +565,19 @@ function dismissPublicOpinionChanged(key: string) {
 }
 
 function toggleTodoSummaryExpanded() {
-  const nextExpanded = !isTodoSummaryExpanded.value;
-  isTodoSummaryExpanded.value = nextExpanded;
-  badgeStore.setTabMuted('todoSummary', nextExpanded);
-  if (nextExpanded) {
-    badgeStore.markAsRead('todoSummary');
-  }
+  isTodoSummaryExpanded.value = !isTodoSummaryExpanded.value;
 }
 
 function toggleRiskOpportunityExpanded() {
-  const nextExpanded = !isRiskOpportunityExpanded.value;
-  isRiskOpportunityExpanded.value = nextExpanded;
-  badgeStore.setTabMuted('riskOpportunity', nextExpanded);
-  if (nextExpanded) {
-    badgeStore.markAsRead('riskOpportunity');
-  }
+  isRiskOpportunityExpanded.value = !isRiskOpportunityExpanded.value;
 }
 
 function toggleWorldExpanded() {
-  const nextExpanded = !isWorldExpanded.value;
-  isWorldExpanded.value = nextExpanded;
-  badgeStore.setTabMuted('world', nextExpanded);
-  if (nextExpanded) {
-    badgeStore.markAsRead('world');
-  }
+  isWorldExpanded.value = !isWorldExpanded.value;
 }
 
 function togglePublicOpinionExpanded() {
-  const nextExpanded = !isPublicOpinionExpanded.value;
-  isPublicOpinionExpanded.value = nextExpanded;
-  badgeStore.setTabMuted('publicOpinion', nextExpanded);
-  if (nextExpanded) {
-    badgeStore.markAsRead('publicOpinion');
-  }
+  isPublicOpinionExpanded.value = !isPublicOpinionExpanded.value;
 }
 
 function openNotebookPanel(tab: 'crisis' | 'opportunity' | 'todo') {

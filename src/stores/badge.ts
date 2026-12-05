@@ -49,7 +49,8 @@ interface BadgePersistedState {
   snapshot: BadgeSnapshot | null;
   pulseStates?: BadgePulseStates;
   changedKeys?: BadgeChangedKeys;
-  mutedTabs?: BadgeMutedTabs;
+  unreadKeys?: BadgeChangedKeys;
+  scopeId?: string | null;
 }
 
 const STORAGE_KEY = 'tavern_helper_1980s_left_sidebar_badges';
@@ -182,6 +183,31 @@ function createSnapshot(data: any): BadgeSnapshot {
   };
 }
 
+function getSnapshotKeys(snapshot: BadgeSnapshot): BadgeChangedKeys {
+  const prefixedKeys = (record: Record<string, unknown>, prefix: string) =>
+    Object.keys(record).map(key => `${prefix}:${key}`);
+  const riskKeys = [
+    ...prefixedKeys(snapshot.notebookCrisis, '危机'),
+    ...prefixedKeys(snapshot.notebookOpportunity, '机遇'),
+  ];
+
+  return {
+    shop: [...prefixedKeys(snapshot.shopItems, '物品'), ...prefixedKeys(snapshot.shopSkills, '技能')],
+    business: [
+      ...prefixedKeys(snapshot.inventoryDetails, '库存'),
+      ...prefixedKeys(snapshot.businessIntel, '情报'),
+      ...prefixedKeys(snapshot.businessEnterprise, '实体'),
+    ],
+    players: [...prefixedKeys(snapshot.playerSkills, '技能'), ...prefixedKeys(snapshot.playerItems, '物品')],
+    notebook: [...riskKeys, ...prefixedKeys(snapshot.notebookTodo, '待办')],
+    characters: Object.keys(snapshot.charactersRecord),
+    world: Object.keys(snapshot.worldState),
+    publicOpinion: Object.keys(snapshot.publicOpinion),
+    todoSummary: Object.keys(snapshot.notebookTodo),
+    riskOpportunity: riskKeys,
+  };
+}
+
 function diffRecordAddedOnlyKeys(oldRecord: Record<string, unknown>, newRecord: Record<string, unknown>): string[] {
   const changedKeys: string[] = [];
 
@@ -230,7 +256,7 @@ function normalizePersistedState(raw: unknown): BadgePersistedState {
   const pulseStates = _.isPlainObject(raw) ? _.get(raw, 'pulseStates', {}) : {};
   const changedKeys = _.isPlainObject(raw) ? _.get(raw, 'changedKeys', {}) : {};
   const hasPulseStates = _.isPlainObject(raw) && _.has(raw, 'pulseStates');
-  const mutedTabs = _.isPlainObject(raw) ? _.get(raw, 'mutedTabs', {}) : {};
+  const unreadKeys = _.isPlainObject(raw) ? _.get(raw, 'unreadKeys') : undefined;
 
   const normalizedCounts: BadgeCounts = {
     shop: Math.max(0, Number(_.get(counts, 'shop', 0)) || 0),
@@ -244,7 +270,7 @@ function normalizePersistedState(raw: unknown): BadgePersistedState {
     riskOpportunity: Math.max(0, Number(_.get(counts, 'riskOpportunity', 0)) || 0),
   };
 
-  return {
+  const state: BadgePersistedState = {
     counts: normalizedCounts,
     snapshot: _.isPlainObject(snapshot)
       ? {
@@ -291,18 +317,25 @@ function normalizePersistedState(raw: unknown): BadgePersistedState {
       todoSummary: toStringArray(_.get(changedKeys, 'todoSummary')),
       riskOpportunity: toStringArray(_.get(changedKeys, 'riskOpportunity')),
     },
-    mutedTabs: {
-      shop: Boolean(_.get(mutedTabs, 'shop', false)),
-      business: Boolean(_.get(mutedTabs, 'business', false)),
-      players: Boolean(_.get(mutedTabs, 'players', false)),
-      notebook: Boolean(_.get(mutedTabs, 'notebook', false)),
-      characters: Boolean(_.get(mutedTabs, 'characters', false)),
-      world: Boolean(_.get(mutedTabs, 'world', false)),
-      publicOpinion: Boolean(_.get(mutedTabs, 'publicOpinion', false)),
-      todoSummary: Boolean(_.get(mutedTabs, 'todoSummary', false)),
-      riskOpportunity: Boolean(_.get(mutedTabs, 'riskOpportunity', false)),
-    },
+    unreadKeys: defaultChangedKeys(),
+    scopeId: typeof _.get(raw, 'scopeId') === 'string' ? _.get(raw, 'scopeId') : null,
   };
+
+  const validKeys = getSnapshotKeys(state.snapshot ?? emptySnapshot());
+  for (const tab of Object.keys(state.counts) as BadgeTab[]) {
+    const valid = new Set(validKeys[tab]);
+    state.changedKeys![tab] = _.uniq(state.changedKeys![tab]).filter(key => valid.has(key));
+    // 旧版只有累计次数和最近一批提示，迁移时以仍可定位的未读条目为准。
+    const pending = _.isPlainObject(unreadKeys)
+      ? toStringArray(_.get(unreadKeys, tab))
+      : state.counts[tab] > 0
+        ? state.changedKeys![tab]
+        : [];
+    state.unreadKeys![tab] = _.uniq(pending).filter(key => valid.has(key));
+    state.counts[tab] = state.unreadKeys![tab].length;
+    state.pulseStates![tab] = state.counts[tab] > 0 && state.pulseStates![tab];
+  }
+  return state;
 }
 
 export const useBadgeStore = defineStore('badge', () => {
@@ -310,8 +343,11 @@ export const useBadgeStore = defineStore('badge', () => {
   const previousSnapshot = ref<BadgeSnapshot | null>(null);
   const pulseStates = ref<BadgePulseStates>(defaultPulseStates());
   const changedKeys = ref<BadgeChangedKeys>(defaultChangedKeys());
+  // 未读计数与条目高亮分开：打开面板清零数字后，仍可查看更新位置。
+  const unreadKeys = ref<BadgeChangedKeys>(defaultChangedKeys());
   const mutedTabs = ref<BadgeMutedTabs>(defaultMutedTabs());
   const initialized = ref(false);
+  let currentScopeId: string | null = null;
   let saveStateTimer: number | null = null;
   let lastSavedPayload = '';
 
@@ -324,7 +360,8 @@ export const useBadgeStore = defineStore('badge', () => {
       snapshot: previousSnapshot.value,
       pulseStates: pulseStates.value,
       changedKeys: changedKeys.value,
-      mutedTabs: mutedTabs.value,
+      unreadKeys: unreadKeys.value,
+      scopeId: currentScopeId,
     };
   }
 
@@ -363,24 +400,34 @@ export const useBadgeStore = defineStore('badge', () => {
       previousSnapshot.value = persisted.snapshot;
       pulseStates.value = persisted.pulseStates ?? defaultPulseStates();
       changedKeys.value = persisted.changedKeys ?? defaultChangedKeys();
-      mutedTabs.value = persisted.mutedTabs ?? defaultMutedTabs();
-      lastSavedPayload = raw ? JSON.stringify(buildPersistedState()) : '';
+      unreadKeys.value = persisted.unreadKeys ?? defaultChangedKeys();
+      currentScopeId = persisted.scopeId ?? null;
+      // 面板是否可见只属于当前页面，不能沿用刷新前的展开状态。
+      mutedTabs.value = defaultMutedTabs();
+      lastSavedPayload = raw ?? '';
     } catch (error) {
       console.warn('[BadgeStore] 读取角标状态失败，回退默认值:', error);
       badgeCounts.value = defaultCounts();
       previousSnapshot.value = null;
       pulseStates.value = defaultPulseStates();
       changedKeys.value = defaultChangedKeys();
+      unreadKeys.value = defaultChangedKeys();
       mutedTabs.value = defaultMutedTabs();
+      currentScopeId = null;
       lastSavedPayload = '';
     }
 
     initialized.value = true;
   }
 
-  function ensureInitialized(initialData: any) {
+  function ensureInitialized(initialData: any, scopeId?: string) {
     if (!initialized.value) {
       loadState();
+    }
+
+    if (scopeId !== undefined && scopeId !== currentScopeId) {
+      resetForData(initialData, scopeId);
+      return;
     }
 
     if (!previousSnapshot.value) {
@@ -389,8 +436,8 @@ export const useBadgeStore = defineStore('badge', () => {
     }
   }
 
-  function applyDataChange(newData: any) {
-    ensureInitialized(newData);
+  function applyDataChange(newData: any, scopeId?: string) {
+    ensureInitialized(newData, scopeId);
 
     const oldSnapshot = previousSnapshot.value ?? emptySnapshot();
     const newSnapshot = createSnapshot(newData);
@@ -399,7 +446,6 @@ export const useBadgeStore = defineStore('badge', () => {
       ...diffRecordAddedOrModifiedKeys(oldSnapshot.shopItems, newSnapshot.shopItems).map(key => `物品:${key}`),
       ...diffRecordAddedOrModifiedKeys(oldSnapshot.shopSkills, newSnapshot.shopSkills).map(key => `技能:${key}`),
     ];
-    const shopDelta = shopChangedKeys.length;
 
     const businessChangedKeys = [
       ...diffRecordAddedOrModifiedKeys(oldSnapshot.inventoryDetails, newSnapshot.inventoryDetails).map(
@@ -410,13 +456,11 @@ export const useBadgeStore = defineStore('badge', () => {
         key => `实体:${key}`,
       ),
     ];
-    const businessDelta = businessChangedKeys.length;
 
     const playersChangedKeys = [
       ...diffRecordAddedOnlyKeys(oldSnapshot.playerSkills, newSnapshot.playerSkills).map(key => `技能:${key}`),
       ...diffRecordAddedOnlyKeys(oldSnapshot.playerItems, newSnapshot.playerItems).map(key => `物品:${key}`),
     ];
-    const playersDelta = playersChangedKeys.length;
 
     const notebookChangedKeys = [
       ...diffRecordAddedOrModifiedKeys(oldSnapshot.notebookCrisis, newSnapshot.notebookCrisis).map(
@@ -427,10 +471,8 @@ export const useBadgeStore = defineStore('badge', () => {
       ),
       ...diffRecordAddedOrModifiedKeys(oldSnapshot.notebookTodo, newSnapshot.notebookTodo).map(key => `待办:${key}`),
     ];
-    const notebookDelta = notebookChangedKeys.length;
 
     const todoSummaryChangedKeys = diffRecordAddedOrModifiedKeys(oldSnapshot.notebookTodo, newSnapshot.notebookTodo);
-    const todoSummaryDelta = todoSummaryChangedKeys.length;
 
     const riskOpportunityChangedKeys = [
       ...diffRecordAddedOrModifiedKeys(oldSnapshot.notebookCrisis, newSnapshot.notebookCrisis).map(
@@ -440,95 +482,50 @@ export const useBadgeStore = defineStore('badge', () => {
         key => `机遇:${key}`,
       ),
     ];
-    const riskOpportunityDelta = riskOpportunityChangedKeys.length;
 
     const charactersChangedKeys = diffRecordAddedOnlyKeys(oldSnapshot.charactersRecord, newSnapshot.charactersRecord);
-    const charactersDelta = charactersChangedKeys.length;
 
     const worldChangedKeys = diffRecordAddedOrModifiedKeys(oldSnapshot.worldState, newSnapshot.worldState);
-    const worldDelta = worldChangedKeys.length;
 
     const publicOpinionChangedKeys = diffRecordAddedOrModifiedKeys(
       oldSnapshot.publicOpinion,
       newSnapshot.publicOpinion,
     );
-    const publicOpinionDelta = publicOpinionChangedKeys.length;
-
-    if (shopDelta > 0) {
-      badgeCounts.value.shop += shopDelta;
-      pulseStates.value.shop = true;
-      changedKeys.value.shop = _.uniq(shopChangedKeys);
-    }
-
-    if (businessDelta > 0) {
-      badgeCounts.value.business += businessDelta;
-      pulseStates.value.business = true;
-      changedKeys.value.business = _.uniq(businessChangedKeys);
-    }
-
-    if (playersDelta > 0) {
-      badgeCounts.value.players += playersDelta;
-      pulseStates.value.players = true;
-      changedKeys.value.players = _.uniq(playersChangedKeys);
-    }
-
-    if (notebookDelta > 0) {
-      badgeCounts.value.notebook += notebookDelta;
-      pulseStates.value.notebook = true;
-      changedKeys.value.notebook = _.uniq(notebookChangedKeys);
-    }
-
-    if (todoSummaryDelta > 0) {
-      changedKeys.value.todoSummary = _.uniq(todoSummaryChangedKeys);
-      if (mutedTabs.value.todoSummary) {
-        badgeCounts.value.todoSummary = 0;
-        pulseStates.value.todoSummary = false;
-      } else {
-        badgeCounts.value.todoSummary += todoSummaryDelta;
-        pulseStates.value.todoSummary = true;
-      }
-    }
-
-    if (riskOpportunityDelta > 0) {
-      changedKeys.value.riskOpportunity = _.uniq(riskOpportunityChangedKeys);
-      if (mutedTabs.value.riskOpportunity) {
-        badgeCounts.value.riskOpportunity = 0;
-        pulseStates.value.riskOpportunity = false;
-      } else {
-        badgeCounts.value.riskOpportunity += riskOpportunityDelta;
-        pulseStates.value.riskOpportunity = true;
-      }
-    }
-
-    if (charactersDelta > 0) {
-      badgeCounts.value.characters += charactersDelta;
-      pulseStates.value.characters = true;
-      changedKeys.value.characters = _.uniq(charactersChangedKeys);
-    }
-
-    if (worldDelta > 0) {
-      changedKeys.value.world = _.uniq(worldChangedKeys);
-      if (mutedTabs.value.world) {
-        badgeCounts.value.world = 0;
-        pulseStates.value.world = false;
-      } else {
-        badgeCounts.value.world += worldDelta;
-        pulseStates.value.world = true;
-      }
-    }
-
-    if (publicOpinionDelta > 0) {
-      changedKeys.value.publicOpinion = _.uniq(publicOpinionChangedKeys);
-      if (mutedTabs.value.publicOpinion) {
-        badgeCounts.value.publicOpinion = 0;
-        pulseStates.value.publicOpinion = false;
-      } else {
-        badgeCounts.value.publicOpinion += publicOpinionDelta;
-        pulseStates.value.publicOpinion = true;
-      }
+    const changes: BadgeChangedKeys = {
+      shop: shopChangedKeys,
+      business: businessChangedKeys,
+      players: playersChangedKeys,
+      notebook: notebookChangedKeys,
+      characters: charactersChangedKeys,
+      world: worldChangedKeys,
+      publicOpinion: publicOpinionChangedKeys,
+      todoSummary: todoSummaryChangedKeys,
+      riskOpportunity: riskOpportunityChangedKeys,
+    };
+    const validKeys = getSnapshotKeys(newSnapshot);
+    for (const tab of Object.keys(changes) as BadgeTab[]) {
+      const valid = new Set(validKeys[tab]);
+      changedKeys.value[tab] = _.uniq([...changedKeys.value[tab], ...changes[tab]]).filter(key => valid.has(key));
+      unreadKeys.value[tab] = mutedTabs.value[tab]
+        ? []
+        : _.uniq([...unreadKeys.value[tab], ...changes[tab]]).filter(key => valid.has(key));
+      badgeCounts.value[tab] = unreadKeys.value[tab].length;
+      pulseStates.value[tab] = badgeCounts.value[tab] > 0 && (pulseStates.value[tab] || changes[tab].length > 0);
     }
 
     previousSnapshot.value = newSnapshot;
+    saveState();
+  }
+
+  /** 读档、开新局或回退剧情时建立新基线，不把历史内容当作新通知。 */
+  function resetForData(data: any, scopeId?: string) {
+    if (!initialized.value) loadState();
+    badgeCounts.value = defaultCounts();
+    previousSnapshot.value = createSnapshot(data);
+    pulseStates.value = defaultPulseStates();
+    changedKeys.value = defaultChangedKeys();
+    unreadKeys.value = defaultChangedKeys();
+    if (scopeId !== undefined) currentScopeId = scopeId;
     saveState();
   }
 
@@ -543,18 +540,19 @@ export const useBadgeStore = defineStore('badge', () => {
   }
 
   function markAsRead(tab: BadgeTab) {
+    if (!initialized.value) loadState();
+    unreadKeys.value[tab] = [];
     badgeCounts.value[tab] = 0;
     pulseStates.value[tab] = false;
     saveState();
   }
 
   function setTabMuted(tab: BadgeTab, muted: boolean) {
+    if (!initialized.value) loadState();
     mutedTabs.value[tab] = muted;
     if (muted) {
-      badgeCounts.value[tab] = 0;
-      pulseStates.value[tab] = false;
+      markAsRead(tab);
     }
-    saveState();
   }
 
   function isTabMuted(tab: BadgeTab): boolean {
@@ -570,6 +568,9 @@ export const useBadgeStore = defineStore('badge', () => {
   function dismissChangedKey(tab: BadgeTab, key: string) {
     if (!changedKeys.value[tab].length) return;
     changedKeys.value[tab] = changedKeys.value[tab].filter(item => item !== key);
+    unreadKeys.value[tab] = unreadKeys.value[tab].filter(item => item !== key);
+    badgeCounts.value[tab] = unreadKeys.value[tab].length;
+    if (badgeCounts.value[tab] === 0) pulseStates.value[tab] = false;
     saveState();
   }
 
@@ -591,10 +592,12 @@ export const useBadgeStore = defineStore('badge', () => {
     businessBadge,
     pulseStates,
     changedKeys,
+    unreadKeys,
     mutedTabs,
     ensureInitialized,
     applyDataChange,
     resetComparisonBaseline,
+    resetForData,
     markAsRead,
     clearPulse,
     dismissChangedKey,
