@@ -1,6 +1,6 @@
 {
   "name": "@1980s/nw-standalone",
-  "version": "1.30.3",
+  "version": "1.30.4",
   "private": true,
   "description": "Browser-only general-purpose management & narrative simulation platform (any setting; repo codename 1980s-NW). Builds dist/ (inlined index.html + assets/ + preset-package/) for whole-directory web deployment.",
   "packageManager": "pnpm@11.5.2",

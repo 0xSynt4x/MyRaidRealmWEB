@@ -9,6 +9,12 @@ Git hashes and commit numbers are not release versions.
 
 ## [Unreleased]
 
+## [1.30.4] - 2026-12-06
+
+### Changed
+
+- 发给模型的快照自动省略已完成待办，玩家存档保留原数据。
+
 ## [1.30.3] - 2026-12-05
 
 ### Fixed

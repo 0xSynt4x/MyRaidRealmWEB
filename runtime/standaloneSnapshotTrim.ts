@@ -45,6 +45,23 @@ function cloneDeep<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+/** 已完成的待办不需要再占用发送给模型的快照空间。 */
+function trimCompletedTodos(statData: PlainRecord): void {
+  const player = statData['玩家'];
+  const notebook = isPlainObject(player) ? player['记事本'] : null;
+  const todos = isPlainObject(notebook) ? notebook['待办事项'] : null;
+
+  if (!isPlainObject(todos)) {
+    return;
+  }
+
+  for (const [key, todo] of Object.entries(todos)) {
+    if (isPlainObject(todo) && todo['状态'] === '已完成') {
+      delete todos[key];
+    }
+  }
+}
+
 /** 递归剔除所有以 `$` 开头的键（酒馆助手约定：`$` 前缀不发送给 AI）。 */
 function stripDollarKeys(value: unknown): void {
   if (Array.isArray(value)) {
@@ -135,8 +152,16 @@ function trimNpcArchive(statData: PlainRecord, presentNpcIds: Set<string>): void
 function isSameSceneLocation(playerLoc: string, npcLoc: string): boolean {
   if (!playerLoc || !npcLoc) return false;
   if (playerLoc === npcLoc) return true;
-  const playerSub = playerLoc.split(/[·，,\s/]+/).filter(Boolean).pop() || '';
-  const npcSub = npcLoc.split(/[·，,\s/]+/).filter(Boolean).pop() || '';
+  const playerSub =
+    playerLoc
+      .split(/[·，,\s/]+/)
+      .filter(Boolean)
+      .pop() || '';
+  const npcSub =
+    npcLoc
+      .split(/[·，,\s/]+/)
+      .filter(Boolean)
+      .pop() || '';
   if (playerSub.length >= 2 && npcSub.length >= 2) {
     if (playerSub.includes(npcSub) || npcSub.includes(playerSub)) {
       return true;
@@ -186,6 +211,7 @@ export function trimStandaloneSnapshot(statData: unknown, options: StandaloneSna
   }
 
   const trimmed = cloneDeep(statData);
+  trimCompletedTodos(trimmed);
 
   if (options.collapseShop) {
     collapseShopPaths(trimmed);

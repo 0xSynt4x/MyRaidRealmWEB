@@ -1394,10 +1394,7 @@ async function testSendBarApiNotesRouteToTheirOwnChains(): Promise<void> {
   });
   const metaSystem = secondPass.messages.find(message => message.role === 'system');
   assert.ok(metaSystem?.content.includes(variableNote), '变量要求应进变量链的元指令');
-  assert.ok(
-    !secondPass.messages.some(message => message.content.includes(mainNote)),
-    '正文要求不得进变量链',
-  );
+  assert.ok(!secondPass.messages.some(message => message.content.includes(mainNote)), '正文要求不得进变量链');
   // 元指令的硬性要求仍在附注之后，格式约束没被挤掉
   assert.ok(metaSystem?.content.indexOf(variableNote) < metaSystem?.content.indexOf('硬性要求'));
 
@@ -1462,7 +1459,11 @@ async function testApiNotesLiveOnUserMessageAndSurviveArchiveRoundTrip(): Promis
     ...baseRecord,
     api_notes: { mainApiNote: '正文写冷一点', variableApiNote: '盯好感度' },
   });
-  assert.deepEqual(withNotes.api_notes, { mainApiNote: '正文写冷一点', variableApiNote: '盯好感度' }, '校验不得丢掉附注');
+  assert.deepEqual(
+    withNotes.api_notes,
+    { mainApiNote: '正文写冷一点', variableApiNote: '盯好感度' },
+    '校验不得丢掉附注',
+  );
 
   const legacy = StandaloneRuntimeMessageRecordSchema.parse(baseRecord);
   assert.equal(legacy.api_notes, undefined, '旧存档没有这个键，读出来应是没有附注');
@@ -1511,8 +1512,7 @@ async function testApiNotesLiveOnUserMessageAndSurviveArchiveRoundTrip(): Promis
           choices: [
             {
               message: {
-                content:
-                  '<UpdateVariable><Analysis>ok</Analysis><JSONPatch>[]</JSONPatch></UpdateVariable>',
+                content: '<UpdateVariable><Analysis>ok</Analysis><JSONPatch>[]</JSONPatch></UpdateVariable>',
               },
             },
           ],
@@ -1522,7 +1522,9 @@ async function testApiNotesLiveOnUserMessageAndSurviveArchiveRoundTrip(): Promis
 
     return createMockFetchResponse({
       jsonData: {
-        choices: [{ message: { content: '<contenttext>正文已到达</contenttext><action_options>1. 继续</action_options>' } }],
+        choices: [
+          { message: { content: '<contenttext>正文已到达</contenttext><action_options>1. 继续</action_options>' } },
+        ],
       },
     });
   }) as typeof fetch;
@@ -1571,16 +1573,26 @@ async function testApiNotesLiveOnUserMessageAndSurviveArchiveRoundTrip(): Promis
     // 楼层：附注存在玩家楼层上
     const userMessage = messagesStore.messages.find(message => message.role === 'user');
     assert.ok(userMessage, '应有玩家楼层');
-    assert.deepEqual(userMessage?.api_notes, { mainApiNote: mainNote, variableApiNote: variableNote }, '附注应存进玩家楼层');
+    assert.deepEqual(
+      userMessage?.api_notes,
+      { mainApiNote: mainNote, variableApiNote: variableNote },
+      '附注应存进玩家楼层',
+    );
 
     // 请求：发送栏已清空，但两条链各自仍带着自己的附注（= 从楼层取的）
     assert.ok(mainRequests.length > 0, '应发出正文请求');
-    const mainJoined = mainRequests.flat().map(item => item.content ?? '').join('\n');
+    const mainJoined = mainRequests
+      .flat()
+      .map(item => item.content ?? '')
+      .join('\n');
     assert.ok(mainJoined.includes(mainNote), '正文请求应带正文附注');
     assert.ok(!mainJoined.includes(variableNote), '正文请求不得带变量附注');
 
     assert.ok(variableRequests.length > 0, '应发出变量更新请求');
-    const variableJoined = variableRequests.flat().map(item => item.content ?? '').join('\n');
+    const variableJoined = variableRequests
+      .flat()
+      .map(item => item.content ?? '')
+      .join('\n');
     assert.ok(variableJoined.includes(variableNote), '变量请求应带变量附注');
     assert.ok(!variableJoined.includes(mainNote), '变量请求不得带正文附注');
   } finally {
@@ -2375,8 +2387,9 @@ async function testSystemLocalContentEntriesAcceptPlayerBodyOverrides(): Promise
   assert.deepEqual(legacySettings.builtinAssetContentOverrides, {});
 
   // 出厂正文要能取回：界面拿它判断「是不是改回了原样」，一样就不留覆盖
-  const defaultMainApiPrompt = getStandaloneLocalContentManifest().find(asset => asset.id === 'main-api-prompt')
-    ?.rawContent;
+  const defaultMainApiPrompt = getStandaloneLocalContentManifest().find(
+    asset => asset.id === 'main-api-prompt',
+  )?.rawContent;
   assert.equal(getStandaloneBuiltinAssetDefaultContent('main-api-prompt'), defaultMainApiPrompt);
   assert.notEqual(defaultMainApiPrompt, '玩家改过的主回复规则');
   assert.equal(getStandaloneBuiltinAssetDefaultContent('not-a-real-asset'), undefined);
@@ -5942,6 +5955,34 @@ function testStandaloneSnapshotTrimFollowsChainRules(): void {
   assert.equal(statData['世界']['$time'], 1);
 }
 
+function testStandaloneSnapshotTrimRemovesCompletedTodosFromModelSnapshots(): void {
+  const statData = {
+    设置: { 生存系统模式: '关闭' },
+    玩家: {
+      姓名: '测试玩家',
+      记事本: {
+        待办事项: {
+          已完成事项: { 状态: '已完成' },
+          进行中事项: { 状态: '进行中' },
+          已取消事项: { 状态: '已取消' },
+          未标状态事项: {},
+        },
+      },
+    },
+  };
+  const settings = normalizeStandaloneSnapshotTrimSettings({});
+
+  for (const chain of ['main', 'variable_update'] as const) {
+    const snapshot = buildStandaloneSnapshotForChain({ statData, settings, chain }).snapshot as Record<string, any>;
+    const todos = snapshot['玩家']['记事本']['待办事项'];
+
+    assert.deepEqual(Object.keys(todos), ['进行中事项', '已取消事项', '未标状态事项']);
+  }
+
+  // 过滤仅作用于独立快照，不能删除玩家存档里的事项。
+  assert.ok(statData['玩家']['记事本']['待办事项']['已完成事项']);
+}
+
 function testStandaloneSnapshotTrimKeepsEveryNpcWhenNothingMatches(): void {
   const statData = {
     设置: { 生存系统模式: '关闭' },
@@ -6697,7 +6738,10 @@ async function run(): Promise<void> {
     ],
     ['main prompt always includes required main reply rule', testMainPromptAlwaysIncludesRequiredMainReplyRule],
     ['send bar api notes route to their own chains', testSendBarApiNotesRouteToTheirOwnChains],
-    ['api notes live on user message and survive archive round trip', testApiNotesLiveOnUserMessageAndSurviveArchiveRoundTrip],
+    [
+      'api notes live on user message and survive archive round trip',
+      testApiNotesLiveOnUserMessageAndSurviveArchiveRoundTrip,
+    ],
     ['main prompt skips duplicated mapped preset sections', testMainPromptSkipsDuplicatedMappedPresetSections],
     [
       'built-in capua preset carries registered worldbook into main prompt',
@@ -6879,6 +6923,10 @@ async function run(): Promise<void> {
     ],
     ['pending archive resume state round trip', testPendingArchiveResumeStateRoundTrip],
     ['snapshot trim follows chain rules', testStandaloneSnapshotTrimFollowsChainRules],
+    [
+      'completed todos are trimmed from model snapshots',
+      testStandaloneSnapshotTrimRemovesCompletedTodosFromModelSnapshots,
+    ],
     ['snapshot trim keeps every npc when nothing matches', testStandaloneSnapshotTrimKeepsEveryNpcWhenNothingMatches],
     ['snapshot trim survival modes', testStandaloneSnapshotTrimSurvivalModes],
     ['snapshot trim always applies', testStandaloneSnapshotTrimAlwaysApplies],
