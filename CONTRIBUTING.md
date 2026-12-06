@@ -17,7 +17,7 @@ pnpm watch          # 开发模式，监听重建
 
 ## 提交前自检
 
-在提交 PR 前，请确保以下命令通过（CI 会按这个顺序执行这四项）：
+在提交 PR 前，请确保以下命令依次通过（CI 包含同样四项，实际顺序见 `.github/workflows/ci.yml`）：
 
 ```bash
 pnpm typecheck      # 类型检查，应为 0 错误

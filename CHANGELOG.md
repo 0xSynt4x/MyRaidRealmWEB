@@ -9,6 +9,12 @@ Git hashes and commit numbers are not release versions.
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-06
+
+### Added
+
+- 人物面板标题显示当前 NPC 数量与 20 人上限，随人物增减自动更新。
+
 ## [1.30.4] - 2026-12-06
 
 ### Changed

@@ -14,7 +14,10 @@
           <i class="ti ti-x"></i>
         </button>
         <div class="panel-header">
-          <h3 class="panel-title">{{ panelTitle }}</h3>
+          <h3 class="panel-title">
+            {{ panelTitle }}
+            <small v-if="overlayPanel === 'characters'" class="panel-count">（{{ characterCount }}/20）</small>
+          </h3>
         </div>
         <div class="panel-body">
           <KeepAlive>
@@ -46,9 +49,12 @@
 import { computed, defineAsyncComponent, withDefaults, defineProps, type Component } from 'vue';
 import { useI18n } from '../../i18n';
 import { useLayoutStore, type TabType } from '../../stores/layout';
+import { useStatDataStore } from '../../stores/statData';
 
 const layoutStore = useLayoutStore();
+const statDataStore = useStatDataStore();
 const overlayPanel = computed(() => layoutStore.overlayPanel);
+const characterCount = computed(() => Object.keys(statDataStore.data.人物档案 ?? {}).length);
 const { t } = useI18n();
 
 // 是否挂在「开局向导那一层」。
@@ -283,6 +289,15 @@ function closePanel() {
   font-weight: 700;
   color: var(--text-primary);
   letter-spacing: 0.5px;
+}
+
+.panel-count {
+  margin-inline-start: 8px;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--text-secondary);
+  letter-spacing: normal;
+  white-space: nowrap;
 }
 
 .panel-body {

@@ -4,10 +4,15 @@
 
 ```bash
 pnpm typecheck    # vue-tsc --noEmit，应为 0 错误
+pnpm test         # 两组测试都必须看到完整结束汇总
 pnpm lint         # ESLint 9 flat config，应为 0 error（warning 是已知技术债）
 pnpm build        # 构建必须成功
 pnpm check:i18n   # 改动语言文件时必跑
 ```
+
+本地提交检查顺序为 `typecheck → test → lint → build`；下方 CI 的实际顺序单独列出。
+版本、发布说明和玩家日志必须先完成再跑最终构建，已通过且输入未变的检查不重复执行。
+格式检查只针对本次改动文件，不跑全仓格式化来处理无关历史问题。
 
 ## CI 流程
 
@@ -30,14 +35,30 @@ Checkout → Setup pnpm → Setup Node(.nvmrc) → Install
 分发只有「整目录部署到线上」一条路，**没有** tag / GitHub Release 通道
 （历史上的 `.github/workflows/release.yml` 已删除）。
 
-- 主产物 `dist/`（含 `assets/` 与 `preset-package/`）部署到 **Cloudflare Pages**。
-- 部署前先本地跑一遍 `pnpm build` 确认产物完整；只拿 `dist/index.html` 分发会缺图、缺预设。
-- 详见 `02-build-and-deploy.md` 的「部署」一节。
+1. 核对当前项目根、分支、远程仓库和本次改动范围，避免进入模板下的同名目录。
+2. 先判断有无待上线的应用、资源、预设、构建配置或 Pages Functions 变化。纯文档改动、仅提交或推送不升应用版本，不自动部署；修改发布流程也不等于授权部署应用。
+3. 真正上线时先更新 `package.json` 的 SemVer 版本，整理唯一的对应版本发布说明；玩家可感知的变化同步更新 `src/utils/changelog.ts`。不再按 Git 提交数记日志，也不回填历史编号。
+4. 顺序完成本地四项检查与最终生产构建。标准 `build` 已包含主构建、预设包和发布元数据 / 产物检查；构建后再改输入，必须重新验证受影响部分并重建。
+5. 记录完整 `dist/` 与根目录 `functions/` 的文件清单、字节数、SHA256，核对资源引用与公开信息。仅与可信的已验收线上基线一致时才能跳过部署，不能只比较首页或文件时间戳；配置和 Functions 变化也须纳入判断。
+6. 按授权仅提交本次文件，推送后逐字核对本地与远程完整 SHA。从正确项目根使用 `wrangler pages deploy dist --project-name=myraidrealms --branch=main` 发布，使根目录 `functions/` 同步参与打包。不要用脏工作区参数掩盖发布来源。
+7. 先验本次部署专属地址，再验自定义域名。全部静态文件逐个按最终状态码、实际响应体字节数和 SHA256 核对；两个目标均通过后保留本次清单与报告，作为下次基线。
+
+本机技能 `deploy-online/scripts/release-artifacts.cjs` 提供 `snapshot`、`compare`、`verify` 三个命令，默认使用 Node + curl，最多并行 4 个下载，不依赖 Python。具体参数见技能 `deploy-online`。
+
+- 常规提交、推送和发布不重建代码图谱、不检查图谱新鲜度，也不为发布停止图谱服务；只在用户单独要求维护图谱时执行。
+- 使用当前有效的 OAuth 登录结果，不从凭据文件提取 token，不靠 mtime 判断登录；代理按本次连通性探测选择，不照抄历史端口。
+- `/404.html` 可能重定向至 `/404`，跟随后应与本地自定义 404 页一致；未知路径须返回 404，中转端点 `/api/relay` 不带 target 须返回 400。不要向真实上游发送测试密钥。
+- Functions 源码指纹、部署结果和端点探针共同保留；一个端点响应不能证明所有后端逻辑正确。
+- 专属地址通过而自定义域名失败时，先针对失败请求排查缓存或网络；保存原报告与补测记录，不盲目重复部署或全量下载。
+- 默认不启动浏览器、截图或自动游玩。HTTP 核对证明发布文件一致，交互、视觉及玩法由单独授权测试或用户手测覆盖。
+- 报告本地检查、完整文件验收和远程 CI 的实际状态；未等待或读取远程 CI 时不得声称 CI 通过。
+
+构建与 Functions 细节见 `02-build-and-deploy.md`；版本规则见 `CONTRIBUTING.md` 和 `memory/verify-and-release.md`。
 
 ## 测试
 
 ```bash
-pnpm test   # node scripts/tests/run-standalone-local-content-tests.cjs
+pnpm test   # 本地内容测试完成后，继续执行 AI 调试失败检查
 ```
 
 🔴 **「CI 绿」≠「测试全过」。** 这个跑器出现过**假绿**：
@@ -47,7 +68,8 @@ pnpm test   # node scripts/tests/run-standalone-local-content-tests.cjs
 
 🔴 **还要盯「总数」。** 用例里抛未捕获异常会让进程**中途退出**，排在后面的用例根本不会跑 ——
 表现是「`✔` 条数比平时少一大截」而不是「`✖` 变多」，只看失败数会低估问题。
-拿不准正常总数时，先在 `main` 上跑一遍做基线（当前基线是 **94 条**）。
+总数会随用例变化，应与当前跑器注册项及对应基线核对，不把历史的 94 条等固定数字当作长期判据。
+必须同时看到本地内容测试和 AI 调试失败检查两组结束汇总；不要为了核对总数切换或覆盖当前工作区。
 
 ### 测试环境的替身清单
 
@@ -91,8 +113,10 @@ pnpm test   # node scripts/tests/run-standalone-local-content-tests.cjs
 
 构建完成后确认：
 
-1. `dist/index.html` 能**断网**打开（零外部 CDN 依赖，唯一外链是字体 `@import`）。
+1. 构建依赖自包含，无外部 CDN 运行时依赖，唯一允许的既有外链是字体 `@import`；实际离线启动属于单独功能测试，不因文件核对通过而宣称已实测。
 2. `dist/` 根目录有 `404.html`、`favicon.ico`、`apple-touch-icon.png`。
 3. `dist/preset-package/index.js` 存在（预设包构建没被主构建清掉）。
-4. 打开页面看控制台 `[1980s-presets]` 日志，确认预设加载成功。
-5. 全局变量垫片生效：控制台里 `_`、`toastr` 可用（缺了会在初始化阶段就炸）。
+4. 完整清单涵盖预设、图标、素材、source map 及 Functions；对应版本与玩家日志已通过 `check:release -- --artifact`。
+5. 两个线上地址的静态文件内容均匹配，未知路径与中转端点行为符合上方约定。
+
+单独执行浏览器或人工功能测试时，再核对预设实际加载和 `_`、`toastr` 等全局垫片；未执行时在报告中说明。
