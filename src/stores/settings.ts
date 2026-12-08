@@ -830,7 +830,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }),
   );
 
-  /** 发送前快照裁剪的用户设置；目前只有「只发在场 NPC」一项，默认打开 */
+  /** 发送前快照裁剪设置；NPC 裁剪与正文技能 / 物品发送默认打开。 */
   const snapshotTrim = ref<StandaloneSnapshotTrimSettings>(
     normalizeStandaloneSnapshotTrimSettings(stored.snapshotTrim),
   );

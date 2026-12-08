@@ -7,8 +7,8 @@
  *    「设置」（生存系统模式、积分触发开关）与「人物档案」（生成重要/普通/关注 NPC 列表）。
  *    若把同一份整形结果也喂给规则渲染，会出现「生存模式被当成关闭」「NPC 总数渲染为 0」。
  *    因此渲染上下文始终使用原始完整数据，只有快照走整形结果。
- * 3. 除「NPC 按在场裁」外，所有裁剪都无条件生效，不设开关 —— 它们要么是正确性要求，
- *    要么是纯收益无风险的整形。唯一的用户开关是「只发在场 NPC」，且只作用于辅助链。
+ * 3. 用户开关：「只发在场 NPC」只作用于辅助链；「发送玩家技能 / 物品」只作用于正文链。
+ *    其余裁剪无条件生效 —— 它们要么是正确性要求，要么是纯收益无风险的整形。
  *    ⚠️ 但「去 JSON 缩进」不在其中：它曾被当作纯收益整形无条件开启，结果让模型看不清
  *    嵌套层级、把深层字段写成顶层路径（详见 `buildStandaloneSnapshotForChain` 注释）。
  */
@@ -35,6 +35,10 @@ export type StandaloneSnapshotTrimOptions = {
   presentNpcIds: Set<string> | null;
   /** 正文链专用：是否对不在场的 NPC 进行轻量化瘦身（保留核心属性，剔除深层经历与过往杂项）。默认 false */
   slimAbsentNpcs?: boolean;
+  /** 正文链专用：省略玩家技能，不影响运行时数据与变量更新。 */
+  dropPlayerSkills?: boolean;
+  /** 正文链专用：省略玩家物品，不影响运行时数据与变量更新。 */
+  dropPlayerItems?: boolean;
 };
 
 function isPlainObject(value: unknown): value is PlainRecord {
@@ -213,6 +217,12 @@ export function trimStandaloneSnapshot(statData: unknown, options: StandaloneSna
   const trimmed = cloneDeep(statData);
   trimCompletedTodos(trimmed);
 
+  const player = trimmed['玩家'];
+  if (isPlainObject(player)) {
+    if (options.dropPlayerSkills) delete player['技能系统'];
+    if (options.dropPlayerItems) delete player['物品栏'];
+  }
+
   if (options.collapseShop) {
     collapseShopPaths(trimmed);
   }
@@ -360,7 +370,7 @@ export function isStandaloneSurvivalDisabled(statData: unknown): boolean {
 /**
  * 快照整形的用户设置。
  *
- * 🔴 **只剩一个开关。** 其余裁剪全部无条件生效（见 `buildStandaloneSnapshotForChain`）——
+ * 除下列用户选项外，其余裁剪全部无条件生效（见 `buildStandaloneSnapshotForChain`）——
  * 它们要么是正确性要求（`$` 前缀本就不该发给 AI；生存系统关着时那几个数值毫无意义），
  * 要么是纯收益无风险的整形（紧凑输出、商城只留路径）。做成开关只会被人误关掉，
  * 从而把「必须做的事」变成「可能没做」。
@@ -368,14 +378,22 @@ export function isStandaloneSurvivalDisabled(statData: unknown): boolean {
 export type StandaloneSnapshotTrimSettings = {
   /** NPC 按本轮在场名单裁剪。只作用于辅助链；正文链全发。 */
   trimNpc: boolean;
+  /** 正文是否发送玩家技能。变量更新始终保留。 */
+  sendPlayerSkills: boolean;
+  /** 正文是否发送玩家物品。变量更新始终保留。 */
+  sendPlayerItems: boolean;
 };
 
 export const DEFAULT_STANDALONE_SNAPSHOT_TRIM_SETTINGS: StandaloneSnapshotTrimSettings = {
   trimNpc: true,
+  sendPlayerSkills: true,
+  sendPlayerItems: true,
 };
 
 const STANDALONE_SNAPSHOT_TRIM_BOOLEAN_KEYS = [
   'trimNpc',
+  'sendPlayerSkills',
+  'sendPlayerItems',
 ] as const satisfies readonly (keyof StandaloneSnapshotTrimSettings)[];
 
 /** 从持久化数据里读取开关；缺失或类型不对的项回落到默认值。 */
@@ -406,10 +424,11 @@ export type StandaloneSnapshotTrimResult = {
 /**
  * 按链路组装发送用快照。
  *
- * 🔴 **除「NPC 按在场裁」外，所有裁剪都无条件生效。**
+ * 除 NPC 与玩家技能 / 物品开关外，其余裁剪无条件生效。
  * - 剔 `$` 前缀键、商城塌成空路径、生存状态按模式裁：两条链都做。
  * - 剔「设置」块：只做正文链；辅助链必须保留，否则模型无法回写积分触发开关。
- * - NPC 按在场裁：只做辅助链，且受唯一开关 `trimNpc` 控制（正文链全发）。
+ * - NPC 按在场裁：辅助链受 `trimNpc` 控制；正文链只瘦身不在场 NPC。
+ * - 玩家技能 / 物品：仅正文链可省略，变量更新始终保留完整数据。
  *
  * ⚠️ **快照必须带缩进输出（`compact: false`），不要改回紧凑单行。**
  * 实测（2026-10-04）：单行紧凑 JSON 把 `个人信息` 这一层埋进 1400+ 字符的长行里，
@@ -423,6 +442,8 @@ export function buildStandaloneSnapshotForChain(input: {
   chain: StandaloneSnapshotChain;
   /** 待扫描文本（本轮正文 + 玩家输入）。正文链与辅助链的 NPC 在场判定均会使用。 */
   texts?: string[];
+  /** 抽奖、地图等非正文请求沿用正文整形口径，但必须保留技能与物品。 */
+  preservePlayerData?: boolean;
 }): StandaloneSnapshotTrimResult {
   const isMain = input.chain === 'main';
   const shouldCollectNpc = isMain || input.settings.trimNpc;
@@ -445,6 +466,8 @@ export function buildStandaloneSnapshotForChain(input: {
       survivalMode: resolveSurvivalMode(input.statData),
       presentNpcIds,
       slimAbsentNpcs: isMain,
+      dropPlayerSkills: isMain && !input.preservePlayerData && input.settings.sendPlayerSkills === false,
+      dropPlayerItems: isMain && !input.preservePlayerData && input.settings.sendPlayerItems === false,
     }),
     compact: false,
   };

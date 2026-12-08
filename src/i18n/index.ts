@@ -1022,6 +1022,9 @@ const messages: Record<Locale, Record<string, string>> = {
     'settings.apiCorsRelayHint':
       '接口不允许浏览器直连（跨域）时，自动经本站同域中转重试一次；直连永远是第一发，只有连不上才会走中转。关掉后请求永不经过本站服务器。',
     'settings.snapshotTrim.title': '上下文裁剪',
+    'settings.snapshotTrim.sendPlayerSkills': '发送玩家技能',
+    'settings.snapshotTrim.sendPlayerItems': '发送玩家物品',
+    'settings.snapshotTrim.playerDataHint': '技能和物品开关仅影响正文；变量更新仍接收完整技能和物品。',
     'settings.snapshotTrim.trimNpc': '只发在场 NPC',
     'settings.mainApiRequired': '请先配置主 API',
     'settings.mainApiSaved': '主 API 已保存',
@@ -3261,6 +3264,10 @@ const messages: Record<Locale, Record<string, string>> = {
     'settings.apiCorsRelayHint':
       'When an endpoint blocks direct browser access (CORS), retry once through this site\u2019s same-origin relay; direct is always tried first and only a failed direct call is relayed. When off, requests never pass through this site\u2019s server.',
     'settings.snapshotTrim.title': 'Context trimming',
+    'settings.snapshotTrim.sendPlayerSkills': 'Send player skills',
+    'settings.snapshotTrim.sendPlayerItems': 'Send player items',
+    'settings.snapshotTrim.playerDataHint':
+      'Skill and item toggles affect story prompts only. Variable updates still receive all skills and items.',
     'settings.snapshotTrim.trimNpc': 'Send present NPCs only',
     'settings.mainApiRequired': 'Configure the main API first',
     'settings.mainApiSaved': 'Main API saved',

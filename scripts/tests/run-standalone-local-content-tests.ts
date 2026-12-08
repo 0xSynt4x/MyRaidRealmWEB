@@ -6088,7 +6088,7 @@ function testStandaloneSnapshotTrimAlwaysApplies(): void {
 }
 
 function testStandaloneSnapshotTrimDefaultsToEnabled(): void {
-  // 唯一开关默认打开；其余裁剪没有开关，永远生效
+  // 用户开关默认打开；缺失或无效的旧设置不改变发送行为。
   assert.equal(normalizeStandaloneSnapshotTrimSettings({}).trimNpc, true);
   assert.equal(normalizeStandaloneSnapshotTrimSettings({ trimNpc: false }).trimNpc, false);
   assert.equal(normalizeStandaloneSnapshotTrimSettings({ trimNpc: 'yes' }).trimNpc, true);
@@ -6111,6 +6111,125 @@ function testStandaloneSnapshotTrimDefaultsToEnabled(): void {
   assert.equal('设置' in snapshot, true);
   assert.equal('$foo' in snapshot, false);
   assert.equal('生存状态' in snapshot['玩家'], false);
+}
+
+function testPlayerDataTogglesOnlyTrimStoryPrompts(): void {
+  const statData = getStandaloneTestSchema().parse({
+    玩家: {
+      姓名: '测试玩家',
+      技能系统: { 独有技能标记: { 品质: '普通', 描述: '技能描述标记' } },
+      物品栏: { 独有物品标记: { 数量: 2 } },
+    },
+  });
+  const before = JSON.stringify(statData);
+  const message = createMessage({ stat_data_snapshot: statData, variable_update_base_snapshot: statData });
+  const messagesBefore = JSON.stringify(message);
+
+  for (const sendPlayerSkills of [true, false]) {
+    for (const sendPlayerItems of [true, false]) {
+      const snapshotTrim = normalizeStandaloneSnapshotTrimSettings({ sendPlayerSkills, sendPlayerItems });
+      const input = createStandaloneTurnInput({
+        statData,
+        snapshotTrim,
+        messages: [message],
+        localContentCustomEntries: normalizeLocalContentEntriesInput([
+          { name: '快照宏测试', content: '{{format_message_variable::stat_data}}', route: 'shared', enabled: true },
+        ]),
+      });
+      const main = buildMainTurnPrompt(input)
+        .messages.map(item => item.content)
+        .join('\n');
+      assert.equal(main.includes('独有技能标记'), sendPlayerSkills);
+      assert.equal(main.includes('独有物品标记'), sendPlayerItems);
+      const update = buildVariableUpdateSecondPassPrompt({ ...input, assistantContentText: '正文' })
+        .messages.map(item => item.content)
+        .join('\n');
+      assert.ok(update.includes('独有技能标记'));
+      assert.ok(update.includes('独有物品标记'));
+
+      const otherRequest = buildStandaloneSnapshotForChain({
+        statData,
+        settings: snapshotTrim,
+        chain: 'main',
+        preservePlayerData: true,
+      }).snapshot;
+      assert.ok(JSON.stringify(otherRequest).includes('独有技能标记'));
+      assert.ok(JSON.stringify(otherRequest).includes('独有物品标记'));
+    }
+  }
+  assert.equal(JSON.stringify(statData), before);
+  assert.equal(JSON.stringify(message), messagesBefore);
+}
+
+async function testPlayerDataTogglesPersistAndDefaultToSending(): Promise<void> {
+  resetStandaloneTestEnvironment();
+  const key = 'tavern_helper_settings_诸界穿越模拟器_NW';
+  localStorage.setItem(key, JSON.stringify({ snapshotTrim: { trimNpc: false } }));
+  const settings = useSettingsStore();
+  assert.deepEqual(settings.snapshotTrim, { trimNpc: false, sendPlayerSkills: true, sendPlayerItems: true });
+  settings.snapshotTrim.sendPlayerSkills = false;
+  settings.snapshotTrim.sendPlayerItems = false;
+  await nextTick();
+  const stored = JSON.parse(localStorage.getItem(key) ?? '{}');
+  assert.deepEqual(stored.snapshotTrim, { trimNpc: false, sendPlayerSkills: false, sendPlayerItems: false });
+  setActivePinia(createPinia());
+  assert.deepEqual(useSettingsStore().snapshotTrim, stored.snapshotTrim);
+  assert.deepEqual(normalizeStandaloneSnapshotTrimSettings({ sendPlayerSkills: 'false', sendPlayerItems: null }), {
+    trimNpc: true,
+    sendPlayerSkills: true,
+    sendPlayerItems: true,
+  });
+}
+
+async function testPlayerDataTogglesStillAllowVariableSkillAndItemChanges(): Promise<void> {
+  resetStandaloneTestEnvironment();
+  const statData = getStandaloneTestSchema().parse({
+    玩家: {
+      技能系统: { 旧技能标记: { 品质: '普通' } },
+      物品栏: { 消耗物品标记: { 数量: 2 }, 移除物品标记: { 数量: 1 } },
+    },
+  });
+  const before = JSON.stringify(statData);
+  const patch = [
+    { op: 'remove', path: '/玩家/技能系统/旧技能标记' },
+    { op: 'insert', path: '/玩家/技能系统/新技能标记', value: { 品质: '精良' } },
+    { op: 'delta', path: '/玩家/物品栏/消耗物品标记/数量', value: -1 },
+    { op: 'remove', path: '/玩家/物品栏/移除物品标记' },
+    { op: 'insert', path: '/玩家/物品栏/新物品标记', value: { 数量: 3 } },
+  ];
+  const requests: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    requests.push(JSON.stringify(body.messages));
+    const content = isStandaloneVariableUpdateRequest(body)
+      ? `<UpdateVariable><Analysis>测试变量增减</Analysis><JSONPatch>${JSON.stringify(patch)}</JSONPatch></UpdateVariable>`
+      : '<contenttext>继续剧情。</contenttext>';
+    return createMockFetchResponse({ jsonData: { choices: [{ message: { content } }] } });
+  }) as typeof fetch;
+  try {
+    const input = createStandaloneTurnInput({
+      statData,
+      snapshotTrim: normalizeStandaloneSnapshotTrimSettings({ sendPlayerSkills: false, sendPlayerItems: false }),
+    });
+    input.assistantApis = input.mainApis;
+    const outcome = await runStandaloneLocalTurn(input);
+    const finalized = await outcome.finalizeVariableUpdate;
+    assert.equal(requests.length, 2);
+    assert.ok(!requests[0].includes('旧技能标记'));
+    assert.ok(!requests[0].includes('消耗物品标记'));
+    assert.ok(requests[1].includes('旧技能标记'));
+    assert.ok(requests[1].includes('消耗物品标记'));
+    assert.equal(finalized.variableUpdateStatus, 'success');
+    assert.equal(finalized.variableUpdateApplied, true);
+    assert.deepEqual(Object.keys(finalized.nextStatData.玩家.技能系统), ['新技能标记']);
+    assert.equal(finalized.nextStatData.玩家.物品栏.消耗物品标记.数量, 1);
+    assert.equal(finalized.nextStatData.玩家.物品栏.新物品标记.数量, 3);
+    assert.equal('移除物品标记' in finalized.nextStatData.玩家.物品栏, false);
+    assert.equal(JSON.stringify(statData), before);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 }
 
 function testStandaloneBm25SearchAndTokenize(): void {
@@ -6931,6 +7050,12 @@ async function run(): Promise<void> {
     ['snapshot trim survival modes', testStandaloneSnapshotTrimSurvivalModes],
     ['snapshot trim always applies', testStandaloneSnapshotTrimAlwaysApplies],
     ['snapshot trim defaults to enabled', testStandaloneSnapshotTrimDefaultsToEnabled],
+    ['player data toggles only trim story prompts', testPlayerDataTogglesOnlyTrimStoryPrompts],
+    ['player data toggles persist and default to sending', testPlayerDataTogglesPersistAndDefaultToSending],
+    [
+      'player data toggles still allow variable skill and item changes',
+      testPlayerDataTogglesStillAllowVariableSkillAndItemChanges,
+    ],
     ['bm25 search and tokenize', testStandaloneBm25SearchAndTokenize],
     ['prior summary bm25 recall', testStandalonePriorSummaryBm25Recall],
     ['snapshot trim slims absent npcs', testStandaloneSnapshotTrimSlimsAbsentNpcs],

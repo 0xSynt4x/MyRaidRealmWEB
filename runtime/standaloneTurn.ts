@@ -1983,6 +1983,7 @@ function buildLotteryTurnPrompt(input: StandaloneLotteryTurnInput): StandalonePr
     statData: input.statData,
     settings: input.snapshotTrim ?? DEFAULT_STANDALONE_SNAPSHOT_TRIM_SETTINGS,
     chain: 'main',
+    preservePlayerData: true,
   });
 
   const rendered = renderStandaloneLocalContentTemplate({
@@ -2204,6 +2205,7 @@ function buildMapTurnPrompt(input: StandaloneMapTurnInput): StandalonePromptMess
     statData: input.statData,
     settings: input.snapshotTrim ?? DEFAULT_STANDALONE_SNAPSHOT_TRIM_SETTINGS,
     chain: 'main',
+    preservePlayerData: true,
   });
 
   const rendered = renderStandaloneLocalContentTemplate({

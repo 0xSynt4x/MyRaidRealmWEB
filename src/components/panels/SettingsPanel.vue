@@ -444,6 +444,38 @@
       <div class="setting-card ui-card">
         <h3 class="card-title"><i class="ti ti-cut"></i>{{ t('settings.snapshotTrim.title') }}</h3>
 
+        <p id="snapshot-player-data-hint" class="card-hint">{{ t('settings.snapshotTrim.playerDataHint') }}</p>
+
+        <div class="snapshot-trim-row">
+          <label for="snapshot-send-player-skills" class="snapshot-trim-label">{{
+            t('settings.snapshotTrim.sendPlayerSkills')
+          }}</label>
+          <label class="toggle-switch">
+            <input
+              id="snapshot-send-player-skills"
+              v-model="snapshotTrim.sendPlayerSkills"
+              type="checkbox"
+              aria-describedby="snapshot-player-data-hint"
+            />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+
+        <div class="snapshot-trim-row">
+          <label for="snapshot-send-player-items" class="snapshot-trim-label">{{
+            t('settings.snapshotTrim.sendPlayerItems')
+          }}</label>
+          <label class="toggle-switch">
+            <input
+              id="snapshot-send-player-items"
+              v-model="snapshotTrim.sendPlayerItems"
+              type="checkbox"
+              aria-describedby="snapshot-player-data-hint"
+            />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+
         <div class="snapshot-trim-row">
           <span class="snapshot-trim-label">{{ t('settings.snapshotTrim.trimNpc') }}</span>
           <label class="toggle-switch">

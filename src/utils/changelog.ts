@@ -151,6 +151,7 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
   { date: '261202', items: ['修复骰子重开串局加分'] },
   { date: '261205', items: ['修复角标重复计数', '已读与删除后角标同步', '读档不再产生旧内容提醒'] },
   { date: '261206', items: ['提示词不再带已完成待办', '人物面板显示人数与上限'] },
+  { date: '261209', items: ['正文技能与物品发送可选', '裁剪不影响技能物品增减'] },
 ];
 
 /** 全部更新日志，最新在最前 */
