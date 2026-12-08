@@ -1024,7 +1024,9 @@ const messages: Record<Locale, Record<string, string>> = {
     'settings.snapshotTrim.title': '上下文裁剪',
     'settings.snapshotTrim.sendPlayerSkills': '发送玩家技能',
     'settings.snapshotTrim.sendPlayerItems': '发送玩家物品',
-    'settings.snapshotTrim.playerDataHint': '技能和物品开关仅影响正文；变量更新仍接收完整技能和物品。',
+    'settings.snapshotTrim.playerDataTitle': '玩家技能与物品',
+    'settings.snapshotTrim.playerDataHint':
+      '关闭后，AI 看不到对应内容，可避免在剧情中擅自引出。建议准备主动使用时，再手动开启对应选项；开启后也只配合玩家主动提出的使用。',
     'settings.snapshotTrim.trimNpc': '只发在场 NPC',
     'settings.mainApiRequired': '请先配置主 API',
     'settings.mainApiSaved': '主 API 已保存',
@@ -3266,8 +3268,9 @@ const messages: Record<Locale, Record<string, string>> = {
     'settings.snapshotTrim.title': 'Context trimming',
     'settings.snapshotTrim.sendPlayerSkills': 'Send player skills',
     'settings.snapshotTrim.sendPlayerItems': 'Send player items',
+    'settings.snapshotTrim.playerDataTitle': 'Player Skills and Items',
     'settings.snapshotTrim.playerDataHint':
-      'Skill and item toggles affect story prompts only. Variable updates still receive all skills and items.',
+      'When off, the AI cannot see the selected data, preventing it from introducing it into the story on its own. Turn on the relevant option when you plan to use it; the AI should only use it in response to your request.',
     'settings.snapshotTrim.trimNpc': 'Send present NPCs only',
     'settings.mainApiRequired': 'Configure the main API first',
     'settings.mainApiSaved': 'Main API saved',

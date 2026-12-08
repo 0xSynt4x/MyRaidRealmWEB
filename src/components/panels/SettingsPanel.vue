@@ -444,44 +444,53 @@
       <div class="setting-card ui-card">
         <h3 class="card-title"><i class="ti ti-cut"></i>{{ t('settings.snapshotTrim.title') }}</h3>
 
-        <p id="snapshot-player-data-hint" class="card-hint">{{ t('settings.snapshotTrim.playerDataHint') }}</p>
+        <fieldset class="snapshot-trim-player-data-group">
+          <legend class="snapshot-trim-group-title">
+            {{ t('settings.snapshotTrim.playerDataTitle') }}
+          </legend>
+          <p id="snapshot-player-data-hint" class="card-hint">{{
+            t('settings.snapshotTrim.playerDataHint')
+          }}</p>
 
-        <div class="snapshot-trim-row">
-          <label for="snapshot-send-player-skills" class="snapshot-trim-label">{{
-            t('settings.snapshotTrim.sendPlayerSkills')
-          }}</label>
-          <label class="toggle-switch">
-            <input
-              id="snapshot-send-player-skills"
-              v-model="snapshotTrim.sendPlayerSkills"
-              type="checkbox"
-              aria-describedby="snapshot-player-data-hint"
-            />
-            <span class="toggle-track"></span>
-          </label>
-        </div>
+          <div class="snapshot-trim-row">
+            <label for="snapshot-send-player-skills" class="snapshot-trim-label">{{
+              t('settings.snapshotTrim.sendPlayerSkills')
+            }}</label>
+            <label class="toggle-switch">
+              <input
+                id="snapshot-send-player-skills"
+                v-model="snapshotTrim.sendPlayerSkills"
+                type="checkbox"
+                aria-describedby="snapshot-player-data-hint"
+              />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
 
-        <div class="snapshot-trim-row">
-          <label for="snapshot-send-player-items" class="snapshot-trim-label">{{
-            t('settings.snapshotTrim.sendPlayerItems')
-          }}</label>
-          <label class="toggle-switch">
-            <input
-              id="snapshot-send-player-items"
-              v-model="snapshotTrim.sendPlayerItems"
-              type="checkbox"
-              aria-describedby="snapshot-player-data-hint"
-            />
-            <span class="toggle-track"></span>
-          </label>
-        </div>
+          <div class="snapshot-trim-row">
+            <label for="snapshot-send-player-items" class="snapshot-trim-label">{{
+              t('settings.snapshotTrim.sendPlayerItems')
+            }}</label>
+            <label class="toggle-switch">
+              <input
+                id="snapshot-send-player-items"
+                v-model="snapshotTrim.sendPlayerItems"
+                type="checkbox"
+                aria-describedby="snapshot-player-data-hint"
+              />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+        </fieldset>
 
-        <div class="snapshot-trim-row">
-          <span class="snapshot-trim-label">{{ t('settings.snapshotTrim.trimNpc') }}</span>
-          <label class="toggle-switch">
-            <input v-model="snapshotTrim.trimNpc" type="checkbox" />
-            <span class="toggle-track"></span>
-          </label>
+        <div class="snapshot-trim-npc-group">
+          <div class="snapshot-trim-row">
+            <span class="snapshot-trim-label">{{ t('settings.snapshotTrim.trimNpc') }}</span>
+            <label class="toggle-switch">
+              <input v-model="snapshotTrim.trimNpc" type="checkbox" />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
         </div>
       </div>
     </div>
@@ -3603,6 +3612,33 @@ function removeBackgroundImage() {
   gap: var(--ui-space-2);
   min-height: calc(24px * var(--ui-font-scale));
   margin-top: var(--ui-space-2);
+}
+
+.snapshot-trim-player-data-group {
+  min-inline-size: 0;
+  margin: 0;
+  border: 1px solid var(--card-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--card-bg-strong);
+  padding: var(--ui-space-2);
+}
+
+.snapshot-trim-group-title {
+  margin: 0;
+  padding: 0 var(--ui-space-1);
+  font-size: calc(var(--ui-fs-body) * var(--ui-font-scale));
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.snapshot-trim-player-data-group .card-hint {
+  margin-top: var(--ui-space-1);
+}
+
+.snapshot-trim-npc-group {
+  margin-top: var(--ui-space-2);
+  padding-top: var(--ui-space-1);
+  border-top: 1px solid var(--card-border);
 }
 
 .snapshot-trim-label {

@@ -9,6 +9,12 @@ Git hashes and commit numbers are not release versions.
 
 ## [Unreleased]
 
+## [1.32.1] - 2026-12-09
+
+### Changed
+
+- 优化上下文裁剪说明，将玩家技能和物品选项单独分组，与「只发在场 NPC」区分。
+
 ## [1.32.0] - 2026-12-09
 
 ### Added
