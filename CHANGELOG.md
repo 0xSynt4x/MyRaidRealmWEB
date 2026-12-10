@@ -9,6 +9,12 @@ Git hashes and commit numbers are not release versions.
 
 ## [Unreleased]
 
+## [1.32.2] - 2026-12-10
+
+### Changed
+
+- 收紧变量更新提示词：玩法重点 30 字内；信息字段 50 字内且只保留当前信息；技能效果描述和物品备注 20 字内，备注可留空。
+
 ## [1.32.1] - 2026-12-09
 
 ### Changed

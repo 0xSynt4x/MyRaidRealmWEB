@@ -155,6 +155,7 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
     date: '261209',
     items: ['正文技能与物品发送可选', '裁剪不影响技能物品增减', '技能物品选项说明更清楚'],
   },
+  { date: '261210', items: ['收紧变量描述长度'] },
 ];
 
 /** 全部更新日志，最新在最前 */
