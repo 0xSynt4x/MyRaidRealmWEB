@@ -9,6 +9,12 @@ Git hashes and commit numbers are not release versions.
 
 ## [Unreleased]
 
+## [1.32.3] - 2026-12-12
+
+### Changed
+
+- 首页电脑与手机封面替换为新版插画。
+
 ## [1.32.2] - 2026-12-10
 
 ### Changed
