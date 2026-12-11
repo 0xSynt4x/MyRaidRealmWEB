@@ -42,8 +42,22 @@
             :color-a="'#7b3ff2'"
             :color-b="'#2ef0a8'"
             :color-c="'#28c8e8'"
-            :balance="{ type: 'auto-animate', mode: 'ping-pong', outputMin: 30, outputMax: 62, speed: 0.07, easing: 'sine' }"
-            :intensity="{ type: 'auto-animate', mode: 'ping-pong', outputMin: 50, outputMax: 84, speed: 0.1, easing: 'sine' }"
+            :balance="{
+              type: 'auto-animate',
+              mode: 'ping-pong',
+              outputMin: 30,
+              outputMax: 62,
+              speed: 0.07,
+              easing: 'sine',
+            }"
+            :intensity="{
+              type: 'auto-animate',
+              mode: 'ping-pong',
+              outputMin: 50,
+              outputMax: 84,
+              speed: 0.1,
+              easing: 'sine',
+            }"
             :curtain-count="4"
             :speed="6"
             :waviness="64"
@@ -55,8 +69,22 @@
           <Godrays
             :center="{ x: coreUvX, y: coreUvY }"
             :density="0.22"
-            :intensity="{ type: 'auto-animate', mode: 'ping-pong', outputMin: 0.34, outputMax: 0.72, speed: 0.16, easing: 'sine' }"
-            :spotty="{ type: 'auto-animate', mode: 'ping-pong', outputMin: 0.5, outputMax: 0.92, speed: 0.1, easing: 'sine' }"
+            :intensity="{
+              type: 'auto-animate',
+              mode: 'ping-pong',
+              outputMin: 0.34,
+              outputMax: 0.72,
+              speed: 0.16,
+              easing: 'sine',
+            }"
+            :spotty="{
+              type: 'auto-animate',
+              mode: 'ping-pong',
+              outputMin: 0.5,
+              outputMax: 0.92,
+              speed: 0.1,
+              easing: 'sine',
+            }"
             :speed="0.5"
             ray-color="#ffc978"
             blend-mode="screen"
@@ -531,8 +559,8 @@ function syncLeaveOrigin() {
   if (!page || !stage) return;
   const x = stage.style.getPropertyValue('--core-x').trim();
   const y = stage.style.getPropertyValue('--core-y').trim();
-  if (x) page.style.setProperty('--leave-x', x);
-  if (y) page.style.setProperty('--leave-y', y);
+  if (x) page.style.setProperty('--leave-x', `${stage.offsetLeft + Number.parseFloat(x)}px`);
+  if (y) page.style.setProperty('--leave-y', `${stage.offsetTop + Number.parseFloat(y)}px`);
 }
 
 // 开始游戏：先把过场类挂上去、动画跑起来，再通知切页。
@@ -646,7 +674,7 @@ onUnmounted(() => {
   height: 100%;
   position: relative;
   overflow: hidden;
-  background: #05070c;
+  background: #000;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -656,6 +684,7 @@ onUnmounted(() => {
 .bg-cover {
   position: absolute;
   inset: 0;
+  margin: auto;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
@@ -714,31 +743,15 @@ onUnmounted(() => {
   opacity: 0;
 }
 
-/* 底图比舞台四周各大 5%，给呼吸缩放与视差留余量 */
+/* 底图随舞台等比缩放，完整显示，不额外放大裁切 */
 .bg-plate {
   position: absolute;
-  left: -5%;
-  top: -5%;
-  width: 110%;
-  height: 110%;
-  /* 必须清掉全局的 img{max-width:100%}：不清的话宽度被卡回 100%，
-     而位置又左偏了 5%，底图右边缘就缩进来一截、露出一条深色竖缝 */
-  max-width: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
-  object-fit: cover;
+  object-fit: contain;
   object-position: center;
-  transform-origin: var(--core-x) var(--core-y);
-  animation: bg-breathe 30s ease-in-out infinite alternate;
-  will-change: transform;
-}
-
-@keyframes bg-breathe {
-  from {
-    transform: scale(1);
-  }
-  to {
-    transform: scale(1.045);
-  }
 }
 
 /* --- 极光：两张黑底极光图用「滤色」叠在底图上，反向漂移造出流动 --- */
@@ -763,30 +776,23 @@ onUnmounted(() => {
 /* 与底图完全相同的铺法，静止时和底图严丝合缝；漂移由外层负责 */
 .bg-aurora-img {
   position: absolute;
-  left: -5%;
-  top: -5%;
-  width: 110%;
-  height: 110%;
-  /* 同 .bg-plate：不清掉全局 img{max-width:100%} 就宽不出去、跟底图对不齐 */
-  max-width: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
-  object-fit: cover;
+  object-fit: contain;
   object-position: center;
   transform-origin: var(--core-x) var(--core-y);
   will-change: transform, opacity;
 }
 
-/* 跟着底图一起呼吸（否则极光会相对场景滑动），再各自加一层明灭 */
+/* 极光在画面内各自明灭，底图不参与缩放 */
 .bg-aurora.a .bg-aurora-img {
-  animation:
-    bg-breathe 30s ease-in-out infinite alternate,
-    bg-aurora-glow-a 14s ease-in-out infinite;
+  animation: bg-aurora-glow-a 14s ease-in-out infinite;
 }
 
 .bg-aurora.b .bg-aurora-img {
-  animation:
-    bg-breathe 30s ease-in-out infinite alternate,
-    bg-aurora-glow-b 22s ease-in-out infinite;
+  animation: bg-aurora-glow-b 22s ease-in-out infinite;
 }
 
 /* 横向为主、带一点纵向 —— 纯横移像「贴图平移」，掺上纵向才像在飘 */
@@ -1450,7 +1456,7 @@ onUnmounted(() => {
   }
 }
 
-/* 底图：从暗里亮起来，同时缓缓收进 */
+/* 底图从暗里亮起来，保持等比适应窗口的尺寸 */
 .home-page .bg-cover {
   animation: cover-bg-in 1.5s ease-out 0.3s backwards;
 }
@@ -1459,7 +1465,6 @@ onUnmounted(() => {
   from {
     opacity: 0;
     filter: brightness(0.22) saturate(0.4);
-    transform: scale(1.06);
   }
 }
 

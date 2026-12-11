@@ -4,12 +4,12 @@
  *
  * 分层（由后至前）：
  * 1. 世界层 —— 底图、两层缓慢漂移的极光叠加，以及与底图锁定的发光层（核心辉光 / 放射光柱）。
- *    底图与极光一起做缓慢呼吸缩放，保证发光永远贴在传送门上；
+ *    底图等比适应窗口，极光与发光层限制在同一画面内；
  * 2. 独立层 —— 画布绘制的碎石与余烬、横向漂移的雾带；
  * 3. 顶层 —— 随机闪电、胶片颗粒、暗角，以及给标题与按钮留出的上下压暗。
  *
  * 传送门核心的位置不是写死的：底图的核心相对坐标与半径由离线脚本量出（见 COVER_ART），
- * 再按底图的实际铺法（四周外扩 5% + cover）换算成舞台像素，写进
+ * 再按底图等比适应窗口后的尺寸换算成舞台像素，写进
  * --core-x / --core-y / --core-r 三个自定义属性，所有环绕动效据此定位。
  * 因此换底图只需更新 COVER_ART 里的几个数字，不必改任何动效代码。
  */
@@ -24,9 +24,6 @@ import heroPortGlowUrl from '../assets/home/hero-port-glow.webp?url';
 import heroPortAuroraAUrl from '../assets/home/hero-port-aurora-a.webp?url';
 import heroPortAuroraBUrl from '../assets/home/hero-port-aurora-b.webp?url';
 import heroPortUrl from '../assets/home/hero-port.webp?url';
-
-/** 底图四周外扩比例：给呼吸缩放留出余量，避免露出边缘 */
-const PLATE_OVERSCAN = 0.05;
 
 /** 碎石细节贴图的边长（像素）。别调大 —— 贴图最终会被缩到十几像素，太大反而把质感抹平 */
 const SHARD_DETAIL_SIZE = 64;
@@ -86,8 +83,8 @@ const COVER_ART: Record<'desk' | 'port', CoverArt> = {
     glow: heroDeskGlowUrl,
     auroraA: heroDeskAuroraAUrl,
     auroraB: heroDeskAuroraBUrl,
-    iw: 1216,
-    ih: 832,
+    iw: 1024,
+    ih: 1024,
     cx: 0.536,
     cy: 0.434,
     cr: 0.098,
@@ -97,8 +94,8 @@ const COVER_ART: Record<'desk' | 'port', CoverArt> = {
     glow: heroPortGlowUrl,
     auroraA: heroPortAuroraAUrl,
     auroraB: heroPortAuroraBUrl,
-    iw: 832,
-    ih: 1216,
+    iw: 1024,
+    ih: 1024,
     cx: 0.524,
     cy: 0.365,
     cr: 0.128,
@@ -370,31 +367,30 @@ export function useCoverBackground() {
   /**
    * 重新计算舞台尺寸与传送门核心的像素位置，并按需切换横竖版底图。
    *
-   * 核心位置必须按底图「外扩 + cover」的真实铺法反推，不能用元素矩形去量 ——
-   * 元素矩形会把底图自己的呼吸缩放一起算进去，越动越偏。
+   * 舞台与底图保持相同比例并尽量占满窗口，舞台之外由首页的纯黑底色填充。
    */
   function syncLayout() {
     const stage = stageRef.value;
-    if (!stage) return;
+    const container = stage?.parentElement;
+    if (!stage || !container) return;
 
-    isPortrait.value = window.innerWidth < PORTRAIT_MAX_WIDTH && window.innerHeight > window.innerWidth;
+    const availableW = container.clientWidth;
+    const availableH = container.clientHeight;
+    if (availableW <= 0 || availableH <= 0) return;
 
-    stageW = stage.clientWidth;
-    stageH = stage.clientHeight;
-    pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    isPortrait.value = availableW < PORTRAIT_MAX_WIDTH && availableH > availableW;
 
     const art = coverArt.value;
-    const plateW = stageW * (1 + PLATE_OVERSCAN * 2);
-    const plateH = stageH * (1 + PLATE_OVERSCAN * 2);
-    const scale = Math.max(plateW / art.iw, plateH / art.ih);
-    const drawnW = art.iw * scale;
-    const drawnH = art.ih * scale;
-    const left = -stageW * PLATE_OVERSCAN + (plateW - drawnW) / 2;
-    const top = -stageH * PLATE_OVERSCAN + (plateH - drawnH) / 2;
+    const scale = Math.min(availableW / art.iw, availableH / art.ih);
+    stageW = art.iw * scale;
+    stageH = art.ih * scale;
+    stage.style.width = `${stageW}px`;
+    stage.style.height = `${stageH}px`;
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 
-    coreX = left + art.cx * drawnW;
-    coreY = top + art.cy * drawnH;
-    coreR = art.cr * drawnW;
+    coreX = art.cx * stageW;
+    coreY = art.cy * stageH;
+    coreR = art.cr * stageW;
 
     stage.style.setProperty('--core-x', `${coreX.toFixed(1)}px`);
     stage.style.setProperty('--core-y', `${coreY.toFixed(1)}px`);
