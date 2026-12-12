@@ -28,8 +28,8 @@
  *
  * 1. **串行**（同时只跑一条）—— 多张图排队出，而不是一起挤上去；
  * 2. **相邻请求最小间隔** —— 两条请求的发出时刻至少差 1 秒；
- * 3. **429 冷却 + 指数退避重试** —— 一旦吃到限流，全局暂停一段时间再重试，
- *    且退避间隔逐次翻倍（`3s → 6s`），最多重试 2 次。
+ * 3. **429 冷却后重试** —— 一旦吃到限流，全局暂停 5 秒再重试，最多重试 2 次。
+ *    5xx 不自动重试，避免服务端已接收生成却返回异常时重复消耗请求或继续撞生成锁。
  *
  * 退出闸门的路径有两条：拿到图、或彻底失败（含玩家取消）。**失败也要归还闸门**，
  * 否则一次失败会把后面所有请求永久堵死。
@@ -63,9 +63,6 @@ const NOVELAI_RATE_LIMIT_COOLDOWN_MS = 5_000;
 
 /** 可重试失败的最大重试次数（首次之外） */
 const NOVELAI_MAX_RETRIES = 2;
-
-/** 指数退避基数：第 n 次重试前等 `基数 × 2^n` */
-const NOVELAI_RETRY_BASE_DELAY_MS = 3_000;
 
 /** 模型候选。**允许手填** —— 兼容站可能上架别的模型名 */
 export const NOVELAI_MODEL_OPTIONS = [
@@ -146,6 +143,7 @@ export const NOVELAI_NOISE_SCHEDULE_GROUPS: readonly { id: 'official' | 'compat'
 export class NovelAiImageError extends Error {
   readonly code:
     | 'invalid-url'
+    | 'invalid-size'
     | 'unreachable'
     | 'timeout'
     | 'aborted'
@@ -195,6 +193,14 @@ export function resolveNovelAiEndpoint(baseUrl: string): string {
  */
 export type NovelAiChannel = 'official' | 'compat';
 
+/** 官方网页的文生图像素上限（不含增强）：novelai.net/image。 */
+export const NOVELAI_MAX_PIXELS = 3_145_728;
+
+export function isValidNovelAiSize(width: number, height: number, channel: NovelAiChannel): boolean {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) return false;
+  return channel !== 'official' || (width % 64 === 0 && height % 64 === 0 && width * height <= NOVELAI_MAX_PIXELS);
+}
+
 /** 官方域名 —— 只有这几个算官方，其余一律按兼容站处理 */
 const NOVELAI_OFFICIAL_HOSTS = new Set(['image.novelai.net', 'novelai.net']);
 
@@ -212,6 +218,28 @@ export function resolveNovelAiChannel(rawUrl: string | undefined): NovelAiChanne
   } catch {
     return 'compat';
   }
+}
+
+/** 官方不能接收兼容站的采样器 / 调度名（实测会返回 500）；未知的自定义名仍原样保留。 */
+export function resolveNovelAiSampling(
+  baseUrl: string,
+  sampler: string,
+  noiseSchedule: string,
+): { sampler: string; noiseSchedule: string } {
+  if (resolveNovelAiChannel(baseUrl) !== 'official') return { sampler, noiseSchedule };
+
+  const compatibleSamplers: readonly string[] = NOVELAI_SAMPLER_COMPAT;
+  const officialSamplers: readonly string[] = NOVELAI_SAMPLER_OFFICIAL;
+  const compatibleSchedules: readonly string[] = NOVELAI_NOISE_SCHEDULE_COMPAT;
+  const officialSampler = `k_${sampler}`;
+  return {
+    sampler: compatibleSamplers.includes(sampler)
+      ? officialSamplers.includes(officialSampler)
+        ? officialSampler
+        : 'k_euler_ancestral'
+      : sampler,
+    noiseSchedule: compatibleSchedules.includes(noiseSchedule) ? 'karras' : noiseSchedule,
+  };
 }
 
 function isHttpUrl(value: string): boolean {
@@ -245,8 +273,6 @@ export interface NovelAiGenerateOptions {
   scale: number;
   sampler: string;
   noiseSchedule: string;
-  ucPreset: number;
-  qualityToggle: boolean;
   cfgRescale: number;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -462,9 +488,9 @@ async function waitForGateInterval(signal?: AbortSignal): Promise<void> {
   if (wait > 0) await sleepWithSignal(wait, signal);
 }
 
-/** 哪些失败值得重试：限流该等一会儿，5xx 之类的意外响应可以再试一次 */
+/** 只有 429 明确表示当前请求被限流，适合冷却后重试；5xx 可能已触发生成，不能盲目重发。 */
 function isRetriable(code: NovelAiImageError['code']): boolean {
-  return code === 'rate-limited' || code === 'bad-response';
+  return code === 'rate-limited';
 }
 
 /**
@@ -479,6 +505,7 @@ async function sendNovelAiRequest(
   endpoint: string,
   timeoutMs: number,
 ): Promise<NovelAiGeneratedImage[]> {
+  const sampling = resolveNovelAiSampling(options.baseUrl, options.sampler, options.noiseSchedule);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const abortFromCaller = () => controller.abort();
@@ -503,13 +530,14 @@ async function sendNovelAiRequest(
           width: options.width,
           height: options.height,
           scale: options.scale,
-          sampler: options.sampler,
+          sampler: sampling.sampler,
           steps: options.steps,
           n_samples: 1,
-          ucPreset: options.ucPreset,
-          qualityToggle: options.qualityToggle,
+          // 预设已经填入可编辑文本，禁止服务端再次暗中追加。
+          ucPreset: 4,
+          qualityToggle: false,
           negative_prompt: options.negativePrompt ?? '',
-          noise_schedule: options.noiseSchedule,
+          noise_schedule: sampling.noiseSchedule,
           cfg_rescale: options.cfgRescale,
           params_version: resolveNovelAiParamsVersion(options.model),
           ...(resolveNovelAiChannel(options.baseUrl) === 'official' && resolveNovelAiParamsVersion(options.model) >= 4
@@ -574,12 +602,8 @@ async function runNovelAiWithRetry(
       if (normalized.code === 'aborted') throw normalized;
       if (!isRetriable(normalized.code) || attempt === NOVELAI_MAX_RETRIES) throw normalized;
 
-      // 限流用固定冷却，其余按指数翻倍（3s → 6s）
-      const backoff =
-        normalized.code === 'rate-limited'
-          ? NOVELAI_RATE_LIMIT_COOLDOWN_MS
-          : NOVELAI_RETRY_BASE_DELAY_MS * 2 ** attempt;
-      gateNextAllowedAt = Math.max(gateNextAllowedAt, Date.now() + backoff);
+      // 仅 429 会走到这里，所有排队请求统一等待固定冷却时间。
+      gateNextAllowedAt = Math.max(gateNextAllowedAt, Date.now() + NOVELAI_RATE_LIMIT_COOLDOWN_MS);
     }
   }
 
@@ -589,7 +613,7 @@ async function runNovelAiWithRetry(
 /**
  * 发一次出图请求，返回图片数据。
  *
- * 请求先过全局闸门（串行 + 最小间隔），失败按 `rate-limited` / `bad-response` 退避重试。
+ * 请求先过全局闸门（串行 + 最小间隔），只有 `rate-limited` 会冷却重试；服务端意外响应直接返回。
  */
 export async function generateNovelAiImage(options: NovelAiGenerateOptions): Promise<NovelAiGeneratedImage[]> {
   const endpoint = resolveNovelAiEndpoint(options.baseUrl);
@@ -599,6 +623,10 @@ export async function generateNovelAiImage(options: NovelAiGenerateOptions): Pro
 
   if (!options.apiKey.trim()) {
     throw new NovelAiImageError('missing-key', 'empty-key');
+  }
+
+  if (!isValidNovelAiSize(options.width, options.height, resolveNovelAiChannel(options.baseUrl))) {
+    throw new NovelAiImageError('invalid-size', 'invalid-size');
   }
 
   const timeoutMs = options.timeoutMs ?? NOVELAI_DEFAULT_TIMEOUT_MS;

@@ -1,40 +1,47 @@
 <template>
   <div class="setting-card comfy-card ui-card">
-    <h3 class="card-title"><i class="ti ti-wand"></i>{{ t('settings.card.imageGeneration') }}</h3>
+    <h3 class="card-title">
+      <i class="ti ti-wand"></i>{{ t('settings.card.imageGeneration') }}
+      <SettingsHelp :text="t('settings.imageGeneration.backendHint')" />
+    </h3>
 
     <div class="setting-row">
       <span class="row-label">{{ t('settings.imageGeneration.enable') }}</span>
-      <label class="toggle-switch">
-        <input v-model="imageGeneration.enabled" type="checkbox" />
-        <span class="toggle-track"></span>
-      </label>
-      <span class="row-value status">
-        {{
+      <label
+        class="toggle-switch"
+        :title="
           imageGeneration.enabled
             ? t('settings.imageGeneration.enabledHint')
             : t('settings.imageGeneration.disabledHint')
-        }}
-      </span>
+        "
+      >
+        <input v-model="imageGeneration.enabled" :aria-label="t('settings.imageGeneration.enable')" type="checkbox" />
+        <span class="toggle-track"></span>
+      </label>
     </div>
 
     <!-- 自动生图：开着就「提示词一出来就出图」，关着维持手动点按钮的原样 -->
     <div v-if="imageGeneration.enabled" class="setting-row">
       <span class="row-label">{{ t('settings.imageGeneration.autoGenerate') }}</span>
-      <label class="toggle-switch">
-        <input v-model="imageGeneration.autoGenerate" type="checkbox" />
-        <span class="toggle-track"></span>
-      </label>
-      <span class="row-value status">
-        {{
+      <label
+        class="toggle-switch"
+        :title="
           imageGeneration.autoGenerate
             ? t('settings.imageGeneration.autoGenerateOnHint')
             : t('settings.imageGeneration.autoGenerateOffHint')
-        }}
-      </span>
+        "
+      >
+        <input
+          v-model="imageGeneration.autoGenerate"
+          :aria-label="t('settings.imageGeneration.autoGenerate')"
+          type="checkbox"
+        />
+        <span class="toggle-track"></span>
+      </label>
     </div>
 
     <template v-if="imageGeneration.enabled">
-      <div class="setting-row stacked">
+      <div class="setting-row">
         <span class="row-label">{{ t('settings.imageGeneration.backend') }}</span>
         <div class="backend-options">
           <label class="backend-option">
@@ -50,11 +57,18 @@
             <span>{{ t('settings.imageGeneration.backendNanoBanana') }}</span>
           </label>
         </div>
-        <span class="row-value status">{{ t('settings.imageGeneration.backendHint') }}</span>
       </div>
 
       <!-- 提示词语言：AI 在正文里写的生图提示词用中文还是英文。NovelAI 只认英文标签 → 置灰 -->
-      <div class="setting-row stacked" :class="{ 'is-locked': isNovelAiBackend }">
+      <div
+        class="setting-row"
+        :class="{ 'is-locked': isNovelAiBackend }"
+        :title="
+          isNovelAiBackend
+            ? t('settings.imageGeneration.promptLanguageHintNovelAi')
+            : t('settings.imageGeneration.promptLanguageHintComfyUi')
+        "
+      >
         <span class="row-label">{{ t('settings.imageGeneration.promptLanguage') }}</span>
         <div class="backend-options">
           <label class="backend-option">
@@ -66,27 +80,16 @@
             <span>{{ t('settings.imageGeneration.promptLanguageZh') }}</span>
           </label>
         </div>
-        <span class="row-value status">
-          {{
-            isNovelAiBackend
-              ? t('settings.imageGeneration.promptLanguageHintNovelAi')
-              : t('settings.imageGeneration.promptLanguageHintComfyUi')
-          }}
-        </span>
       </div>
     </template>
 
     <!-- ─────────────── 本地 ComfyUI ─────────────── -->
     <template v-if="imageGeneration.enabled && isComfyUiBackend">
+      <h4 class="comfy-divider">
+        {{ t('settings.group.connection') }}
+        <SettingsHelp :text="t('settings.comfyui.localNetworkBody')" />
+      </h4>
       <!-- 这条只在 ComfyUI 下显示：不开这个权限，网页根本发不出请求 -->
-      <div class="comfy-notice">
-        <i class="ti ti-world"></i>
-        <div class="comfy-notice-body">
-          <p class="comfy-notice-title">{{ t('settings.comfyui.localNetworkTitle') }}</p>
-          <p>{{ t('settings.comfyui.localNetworkBody') }}</p>
-        </div>
-      </div>
-
       <div class="setting-row">
         <span class="row-label">{{ t('settings.comfyui.serverUrl') }}</span>
         <input
@@ -107,27 +110,6 @@
         <span>{{ connectionMessage }}</span>
       </p>
 
-      <div class="setting-row stacked">
-        <span class="row-label">{{ t('settings.comfyui.workflow') }}</span>
-        <textarea
-          v-model="workflowDraft"
-          class="comfy-textarea"
-          rows="6"
-          spellcheck="false"
-          :placeholder="t('settings.comfyui.workflowPlaceholder')"
-          @blur="scheduleAnalysis(true)"
-        ></textarea>
-        <div class="comfy-actions">
-          <button class="chip" :disabled="isAnalyzing || !workflowDraft.trim()" @click="handleAnalyze">
-            <i class="ti" :class="isAnalyzing ? 'ti-loader-2 ti-spin' : 'ti-refresh'"></i>
-            {{ isAnalyzing ? t('settings.comfyui.analyzing') : t('settings.comfyui.reanalyze') }}
-          </button>
-          <button class="chip" :disabled="!workflowDraft.trim()" @click="handleClearWorkflow">
-            <i class="ti ti-trash"></i>{{ t('settings.comfyui.clear') }}
-          </button>
-        </div>
-      </div>
-
       <p v-if="analysisMessage" class="comfy-status" :class="`comfy-status--${analysisTone}`">
         <i
           class="ti"
@@ -147,34 +129,101 @@
         <span>{{ analysisWarning }}</span>
       </p>
 
-      <template v-if="textNodeOptions.length > 0">
-        <p class="comfy-hint">
-          <i class="ti ti-info-circle"></i>
-          <span>{{ t('settings.comfyui.nodeMatchHint') }}</span>
-        </p>
-
-        <div class="setting-row">
-          <span class="row-label">{{ t('settings.comfyui.positiveNode') }}</span>
-          <select v-model="comfyUi.positiveNodeId" class="comfy-select" @change="comfyUi.positiveNodeManual = true">
-            <option value="">{{ t('settings.comfyui.nodeUnset') }}</option>
-            <option v-for="node in textNodeOptions" :key="node.id" :value="node.id" :disabled="node.disabled">
-              {{ node.label }}
-            </option>
-          </select>
+      <details class="settings-disclosure" :open="!workflowDraft.trim() || analysisTone === 'error'">
+        <summary>
+          {{ t('settings.comfyui.workflow')
+          }}<span class="settings-summary-value">{{ textNodeOptions.length || '—' }}</span>
+        </summary>
+        <div class="setting-row stacked">
+          <span class="row-label">{{ t('settings.comfyui.workflow') }}</span>
+          <textarea
+            v-model="workflowDraft"
+            class="comfy-textarea"
+            rows="6"
+            spellcheck="false"
+            :placeholder="t('settings.comfyui.workflowPlaceholder')"
+            @blur="scheduleAnalysis(true)"
+          ></textarea>
+          <div class="comfy-actions">
+            <button class="chip" :disabled="isAnalyzing || !workflowDraft.trim()" @click="handleAnalyze">
+              <i class="ti" :class="isAnalyzing ? 'ti-loader-2 ti-spin' : 'ti-refresh'"></i>
+              {{ isAnalyzing ? t('settings.comfyui.analyzing') : t('settings.comfyui.reanalyze') }}
+            </button>
+            <button class="chip" :disabled="!workflowDraft.trim()" @click="handleClearWorkflow">
+              <i class="ti ti-trash"></i>{{ t('settings.comfyui.clear') }}
+            </button>
+          </div>
         </div>
 
-        <div class="setting-row">
-          <span class="row-label">{{ t('settings.comfyui.negativeNode') }}</span>
-          <select v-model="comfyUi.negativeNodeId" class="comfy-select">
-            <option value="">{{ t('settings.comfyui.nodeNone') }}</option>
-            <option v-for="node in textNodeOptions" :key="node.id" :value="node.id" :disabled="node.disabled">
-              {{ node.label }}
-            </option>
-          </select>
-        </div>
-      </template>
+        <template v-if="textNodeOptions.length > 0">
+          <div class="setting-row">
+            <span class="row-label">{{ t('settings.comfyui.positiveNode') }}</span>
+            <select
+              v-model="comfyUi.positiveNodeId"
+              class="comfy-select"
+              :title="t('settings.comfyui.nodeMatchHint')"
+              @change="comfyUi.positiveNodeManual = true"
+            >
+              <option value="">{{ t('settings.comfyui.nodeUnset') }}</option>
+              <option v-for="node in textNodeOptions" :key="node.id" :value="node.id" :disabled="node.disabled">
+                {{ node.label }}
+              </option>
+            </select>
+          </div>
 
-      <div class="comfy-divider">{{ t('settings.comfyui.promptSection') }}</div>
+          <div class="setting-row">
+            <span class="row-label">{{ t('settings.comfyui.negativeNode') }}</span>
+            <select v-model="comfyUi.negativeNodeId" class="comfy-select">
+              <option value="">{{ t('settings.comfyui.nodeNone') }}</option>
+              <option v-for="node in textNodeOptions" :key="node.id" :value="node.id" :disabled="node.disabled">
+                {{ node.label }}
+              </option>
+            </select>
+          </div>
+        </template>
+      </details>
+      <div class="comfy-divider">{{ t('settings.comfyui.generationSettings') }}</div>
+
+      <div class="setting-row" :title="t('settings.comfyui.overrideSizeOffHint')">
+        <span class="row-label">{{ t('settings.comfyui.overrideSize') }}</span>
+        <label class="toggle-switch">
+          <input v-model="comfyUi.overrideSize" :aria-label="t('settings.comfyui.overrideSize')" type="checkbox" />
+          <span class="toggle-track"></span>
+        </label>
+        <template v-if="comfyUi.overrideSize">
+          <input v-model.number="comfyUi.width" class="number-input" type="number" min="64" max="4096" step="64" />
+          <span class="row-label sm">{{ t('settings.comfyui.width') }}</span>
+          <input v-model.number="comfyUi.height" class="number-input" type="number" min="64" max="4096" step="64" />
+          <span class="row-label sm">{{ t('settings.comfyui.height') }}</span>
+        </template>
+      </div>
+
+      <div
+        class="setting-row"
+        :title="comfyUi.randomSeed ? t('settings.comfyui.randomSeedOnHint') : t('settings.comfyui.randomSeedOffHint')"
+      >
+        <span class="row-label">{{ t('settings.comfyui.randomSeed') }}</span>
+        <label class="toggle-switch">
+          <input v-model="comfyUi.randomSeed" :aria-label="t('settings.comfyui.randomSeed')" type="checkbox" />
+          <span class="toggle-track"></span>
+        </label>
+        <template v-if="!comfyUi.randomSeed">
+          <input
+            v-model.number="fixedSeedInput"
+            class="number-input seed-input"
+            type="number"
+            min="0"
+            step="1"
+            :placeholder="t('settings.comfyui.fixedSeedPlaceholder')"
+            @blur="ensureFixedSeed"
+          />
+        </template>
+      </div>
+
+      <h4 class="comfy-divider">
+        {{ t('settings.comfyui.promptSection') }}
+        <SettingsHelp :text="t('settings.comfyui.promptHint')" />
+      </h4>
 
       <div class="setting-row">
         <span class="row-label">{{ t('settings.comfyui.stylePreset') }}</span>
@@ -212,55 +261,12 @@
         ></textarea>
       </div>
 
-      <p class="comfy-hint">
-        <i class="ti ti-info-circle"></i>
-        <span>{{ t('settings.comfyui.promptHint') }}</span>
-      </p>
-
-      <div class="comfy-divider">{{ t('settings.comfyui.generationSettings') }}</div>
-
-      <div class="setting-row">
-        <span class="row-label">{{ t('settings.comfyui.overrideSize') }}</span>
-        <label class="toggle-switch">
-          <input v-model="comfyUi.overrideSize" type="checkbox" />
-          <span class="toggle-track"></span>
-        </label>
-        <template v-if="comfyUi.overrideSize">
-          <input v-model.number="comfyUi.width" class="number-input" type="number" min="64" max="4096" step="64" />
-          <span class="row-label sm">{{ t('settings.comfyui.width') }}</span>
-          <input v-model.number="comfyUi.height" class="number-input" type="number" min="64" max="4096" step="64" />
-          <span class="row-label sm">{{ t('settings.comfyui.height') }}</span>
-        </template>
-        <span v-else class="row-value status">{{ t('settings.comfyui.overrideSizeOffHint') }}</span>
-      </div>
-
-      <div class="setting-row">
-        <span class="row-label">{{ t('settings.comfyui.randomSeed') }}</span>
-        <label class="toggle-switch">
-          <input v-model="comfyUi.randomSeed" type="checkbox" />
-          <span class="toggle-track"></span>
-        </label>
-        <template v-if="!comfyUi.randomSeed">
-          <input
-            v-model.number="fixedSeedInput"
-            class="number-input seed-input"
-            type="number"
-            min="0"
-            step="1"
-            :placeholder="t('settings.comfyui.fixedSeedPlaceholder')"
-            @blur="ensureFixedSeed"
-          />
-          <span class="row-value status">{{ t('settings.comfyui.randomSeedOffHint') }}</span>
-        </template>
-        <span v-else class="row-value status">{{ t('settings.comfyui.randomSeedOnHint') }}</span>
-      </div>
-
-      <div class="comfy-help">
-        <p class="comfy-help-title"><i class="ti ti-info-circle"></i>{{ t('settings.comfyui.helpTitle') }}</p>
+      <details class="comfy-help settings-disclosure">
+        <summary>{{ t('settings.comfyui.helpTitle') }}</summary>
         <p>{{ t('settings.comfyui.helpCors') }}</p>
         <p>{{ t('settings.comfyui.helpWorkflow') }}</p>
         <p>{{ t('settings.comfyui.helpUsage') }}</p>
-      </div>
+      </details>
     </template>
 
     <!-- ─────────────── NovelAI 兼容接口 ─────────────── -->
@@ -269,24 +275,24 @@
 
     <!-- 云端图片存在本机浏览器里，换机器打开存档看不到 —— 这里给个手动清理入口 -->
     <template v-if="imageGeneration.enabled">
-      <div class="comfy-divider">{{ t('settings.imageGeneration.cacheSection') }}</div>
+      <details class="settings-disclosure">
+        <summary :title="t('settings.imageGeneration.cacheHint')">
+          {{ t('settings.imageGeneration.cacheSection')
+          }}<span class="settings-summary-value">{{ cacheUsageText }}</span>
+        </summary>
 
-      <div class="setting-row">
-        <span class="row-label">{{ t('settings.imageGeneration.cacheUsage') }}</span>
-        <span class="row-value status">{{ cacheUsageText }}</span>
-        <button class="chip" :disabled="cacheUsage.count === 0" @click="browserVisible = true">
-          <i class="ti ti-photo"></i>{{ t('settings.imageGeneration.browseCache') }}
-        </button>
-        <button class="chip" :disabled="isClearingCache" @click="handleClearImageCache">
-          <i class="ti" :class="isClearingCache ? 'ti-loader-2 ti-spin' : 'ti-trash'"></i>
-          {{ t('settings.imageGeneration.clearCache') }}
-        </button>
-      </div>
-
-      <p class="comfy-hint">
-        <i class="ti ti-info-circle"></i>
-        <span>{{ t('settings.imageGeneration.cacheHint') }}</span>
-      </p>
+        <div class="setting-row">
+          <span class="row-label">{{ t('settings.imageGeneration.cacheUsage') }}</span>
+          <span class="row-value status">{{ cacheUsageText }}</span>
+          <button class="chip" :disabled="cacheUsage.count === 0" @click="browserVisible = true">
+            <i class="ti ti-photo"></i>{{ t('settings.imageGeneration.browseCache') }}
+          </button>
+          <button class="chip" :disabled="isClearingCache" @click="handleClearImageCache">
+            <i class="ti" :class="isClearingCache ? 'ti-loader-2 ti-spin' : 'ti-trash'"></i>
+            {{ t('settings.imageGeneration.clearCache') }}
+          </button>
+        </div>
+      </details>
     </template>
 
     <GeneratedImageBrowser :visible="browserVisible" @close="browserVisible = false" @changed="refreshCacheUsage" />
@@ -296,6 +302,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import SettingsHelp from '../common/SettingsHelp.vue';
 import { useI18n } from '../../i18n';
 import { useNotificationStore } from '../../stores/notification';
 import { useSettingsStore } from '../../stores/settings';
@@ -308,7 +315,12 @@ import {
   fetchComfyUiServerInfo,
   normalizeComfyUiBaseUrl,
 } from '../../utils/comfyuiClient';
-import { COMFYUI_STYLE_PRESETS, CUSTOM_STYLE_PRESET_ID, getStylePresetPrompt, groupStylePresets } from '../../utils/comfyuiStylePresets';
+import {
+  COMFYUI_STYLE_PRESETS,
+  CUSTOM_STYLE_PRESET_ID,
+  getStylePresetPrompt,
+  groupStylePresets,
+} from '../../utils/comfyuiStylePresets';
 import { clearGeneratedImages, formatByteSize, getGeneratedImageStorageUsage } from '../../utils/imageStorage';
 import GeneratedImageBrowser from './GeneratedImageBrowser.vue';
 import NovelAiSettingsSection from './NovelAiSettingsSection.vue';
@@ -449,14 +461,11 @@ watch(workflowDraft, value => {
 });
 
 // 打开生图总开关、或从 NovelAI 切回 ComfyUI 时，顺手把还没转成功的工作流再转一次
-watch(
-  [() => imageGeneration.value.enabled, isComfyUiBackend],
-  ([enabled, comfyUiActive]) => {
-    if (enabled && comfyUiActive && workflowDraft.value.trim() && analysisTone.value !== 'ok') {
-      scheduleAnalysis(true);
-    }
-  },
-);
+watch([() => imageGeneration.value.enabled, isComfyUiBackend], ([enabled, comfyUiActive]) => {
+  if (enabled && comfyUiActive && workflowDraft.value.trim() && analysisTone.value !== 'ok') {
+    scheduleAnalysis(true);
+  }
+});
 
 onUnmounted(() => {
   if (analysisTimer) {
@@ -682,373 +691,8 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.setting-card {
-  /* 底座（底色 / 描边 / 圆角 / 阴影）来自全局 .ui-card，这里只留本组件的差异 */
-  padding: 14px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition:
-    box-shadow var(--motion-fast),
-    border-color var(--motion-fast),
-    transform var(--motion-fast);
-}
-
-.setting-card:hover {
-  box-shadow: var(--card-shadow-hover);
-  border-color: rgba(var(--accent-primary-rgb), 0.14);
-  transform: translateY(-1px);
-}
-
-.card-title {
-  margin: 0 0 12px 0;
-  font-size: var(--text-base);
-  font-weight: 700;
-  background: var(--gradient-primary);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.card-title i {
-  font-size: calc(14px * var(--ui-font-scale));
-  background: var(--gradient-primary);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* 本地网络授权提示：一直可见，不藏在开关后面 */
-/* 后端单选：两个横排的圆点选项 */
-.backend-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.backend-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  font-size: calc(12px * var(--ui-font-scale));
-  color: var(--text-secondary);
-  background: var(--bg-primary);
-  border: 1px solid var(--card-border);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all var(--motion-fast);
-}
-
-.backend-option:hover {
-  border-color: rgba(var(--accent-primary-rgb), 0.4);
-}
-
-.backend-option:has(input:checked) {
-  color: var(--accent-primary);
-  border-color: rgba(var(--accent-primary-rgb), 0.5);
-  background: rgba(var(--accent-primary-rgb), 0.08);
-}
-
-.backend-option input {
-  margin: 0;
-  accent-color: var(--accent-primary);
-}
-
-.comfy-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0 0 10px;
-  padding: 9px 11px;
-  border-radius: var(--ui-radius-sm);
-  background: color-mix(in srgb, var(--accent-warning) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent-warning) 34%, transparent);
-  font-size: calc(11px * var(--ui-font-scale));
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.comfy-notice > i {
-  flex-shrink: 0;
-  margin-top: 1px;
-  font-size: calc(13px * var(--ui-font-scale));
-  color: var(--accent-warning);
-}
-
-.comfy-notice-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.comfy-notice p {
-  margin: 0;
-}
-
-.comfy-notice-title {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.setting-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0;
-}
-
-.setting-row + .setting-row {
-  border-top: 1px solid var(--card-border);
-}
-
-.setting-row.stacked {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.row-label {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-  min-width: 70px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.row-label.sm {
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 500;
-  min-width: 28px;
-}
-
-.row-value.status {
-  margin-left: auto;
-  font-size: calc(11px * var(--ui-font-scale));
-  color: var(--text-secondary);
-  text-align: right;
-}
-
-.toggle-switch {
-  position: relative;
-  display: inline-block;
-  width: 40px;
-  height: 22px;
-  flex-shrink: 0;
-}
-
-.toggle-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.toggle-track {
-  position: absolute;
-  cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--card-border);
-  border-radius: 22px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.toggle-track::before {
-  content: '';
-  position: absolute;
-  height: 16px;
-  width: 16px;
-  left: 3px;
-  bottom: 3px;
-  background: white;
-  border-radius: 50%;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-}
-
-.toggle-switch input:checked + .toggle-track {
-  background: var(--accent-primary);
-  box-shadow: 0 0 8px rgba(var(--accent-primary-rgb), 0.3);
-}
-
-.toggle-switch input:checked + .toggle-track::before {
-  transform: translateX(18px);
-}
-
-.toggle-switch input:focus-visible + .toggle-track {
-  box-shadow: 0 0 0 3px rgba(var(--accent-primary-rgb), 0.2);
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: transparent;
-  border: 1px solid var(--card-border);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all var(--motion-fast);
-  flex-shrink: 0;
-}
-
-.chip:hover:not(:disabled) {
-  color: var(--accent-primary);
-  border-color: rgba(var(--accent-primary-rgb), 0.4);
-}
-
-.chip:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.text-input,
-.number-input,
-.comfy-select,
-.comfy-textarea {
-  font-size: var(--text-sm);
-  color: var(--text-primary);
-  background: var(--input-bg, var(--card-border));
-  border: 1px solid var(--card-border);
-  border-radius: var(--ui-radius-sm);
-  padding: 5px 8px;
-  outline: none;
-  transition: border-color var(--motion-fast);
-}
-
-.text-input {
-  flex: 1;
-  min-width: 0;
-}
-
-.number-input {
-  width: 72px;
-  text-align: center;
-}
-
-/* 固定种子是 10 位整数，比一般的数字框要宽 */
-.number-input.seed-input {
-  width: 132px;
-  text-align: left;
-}
-
-/* 🔴 下拉框底色必须**不透明**：Chrome 拿 select 的 background-color 铺原生弹层的底，
-   半透明的话弹层会透出后面的内容（分组标题那一行尤其明显）。
-   上面那条共用规则给的是半透明的 --input-bg/--glass-border，这里必须覆盖掉。 */
-.comfy-select {
-  flex: 1;
-  min-width: 0;
-  background: var(--bg-card-solid);
-}
-
-.comfy-textarea {
-  width: 100%;
-  resize: vertical;
-  font-family: var(--font-mono, monospace);
-  font-size: calc(11px * var(--ui-font-scale));
-  line-height: 1.5;
-}
-
-.text-input:focus,
-.number-input:focus,
-.comfy-select:focus,
-.comfy-textarea:focus {
-  border-color: rgba(var(--accent-primary-rgb), 0.5);
-}
-
 .comfy-actions {
   display: flex;
-  gap: 8px;
-}
-
-.comfy-status {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 4px 0 0;
-  font-size: calc(11px * var(--ui-font-scale));
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.comfy-status--ok {
-  color: var(--accent-success);
-}
-
-.comfy-status--error {
-  color: var(--accent-danger);
-}
-
-.comfy-status--warn {
-  color: var(--accent-warning);
-}
-
-.comfy-status--pending {
-  color: var(--accent-primary);
-}
-
-.comfy-hint {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 4px 0 0;
-  font-size: calc(11px * var(--ui-font-scale));
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.comfy-hint i {
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: var(--accent-primary);
-}
-
-.comfy-divider {
-  margin: 12px 0 4px;
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--text-secondary);
-  border-top: 1px solid var(--card-border);
-  padding-top: 10px;
-}
-
-.comfy-help {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: var(--ui-radius-md);
-  background: color-mix(in srgb, var(--card-bg-strong) 82%, transparent);
-  border: 1px solid var(--card-border);
-  font-size: calc(11px * var(--ui-font-scale));
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.comfy-help p {
-  margin: 0;
-}
-
-.comfy-help p + p {
-  margin-top: 4px;
-}
-
-.comfy-help-title {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 6px !important;
+  gap: var(--ui-space-2);
 }
 </style>

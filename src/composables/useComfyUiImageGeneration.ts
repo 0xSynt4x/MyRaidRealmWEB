@@ -17,7 +17,8 @@ import {
 } from '../utils/comfyuiClient';
 import { createGeneratedImageId, estimateDataUrlByteSize, saveGeneratedImage } from '../utils/imageStorage';
 import { composeImageStylePrompt } from '../utils/imageStylePresets';
-import { NovelAiImageError, generateNovelAiImage, resolveNovelAiChannel } from '../utils/novelAiImageClient';
+import { NovelAiImageError, generateNovelAiImage, isValidNovelAiSize, resolveNovelAiChannel } from '../utils/novelAiImageClient';
+import { composeNovelAiPrompt } from '../utils/novelAiPromptPresets';
 import { NanoBananaImageError, generateNanoBananaImage } from '../utils/nanoBananaImageClient';
 
 /**
@@ -68,7 +69,12 @@ export function useComfyUiImageGeneration() {
    */
   const isReady = computed(() => {
     if (!isEnabled.value) return false;
-    if (isNovelAi.value) return hasNovelAiBaseUrl.value && hasNovelAiApiKey.value;
+    if (isNovelAi.value) {
+      const config = settingsStore.novelAi;
+      const channel = resolveNovelAiChannel(config.baseUrl);
+      const size = resolveNovelAiSize(config.sizeId, channel, config);
+      return hasNovelAiBaseUrl.value && hasNovelAiApiKey.value && isValidNovelAiSize(size.width, size.height, channel);
+    }
     if (isNanoBanana.value) return hasNanoBananaBaseUrl.value && hasNanoBananaApiKey.value;
     return hasWorkflow.value && hasPositiveNode.value;
   });
@@ -78,9 +84,11 @@ export function useComfyUiImageGeneration() {
    * 展示与实际提交共用这一个函数，避免「看到的」和「发出去的」对不上。
    */
   function composePrompt(scenePrompt: string): string {
-    const stylePrompt = isNovelAi.value
-      ? settingsStore.novelAi.stylePrompt
-      : isNanoBanana.value ? settingsStore.nanoBanana.stylePrompt : settingsStore.comfyUi.stylePrompt;
+    if (isNovelAi.value) {
+      const { stylePrompt, positivePrompt } = settingsStore.novelAi;
+      return composeNovelAiPrompt(stylePrompt, scenePrompt, positivePrompt);
+    }
+    const stylePrompt = isNanoBanana.value ? settingsStore.nanoBanana.stylePrompt : settingsStore.comfyUi.stylePrompt;
     return composeImageStylePrompt(stylePrompt, scenePrompt);
   }
 
@@ -115,6 +123,8 @@ export function useComfyUiImageGeneration() {
     switch (error.code) {
       case 'invalid-url':
         return t('novelaiError.invalidUrl');
+      case 'invalid-size':
+        return t('novelaiError.invalidSize');
       case 'unreachable':
         return t('novelaiError.unreachable');
       case 'timeout':
@@ -281,7 +291,7 @@ export function useComfyUiImageGeneration() {
     signal: AbortSignal,
   ) {
     const config = settingsStore.novelAi;
-    const size = resolveNovelAiSize(config.sizeId, resolveNovelAiChannel(config.baseUrl));
+    const size = resolveNovelAiSize(config.sizeId, resolveNovelAiChannel(config.baseUrl), config);
 
     const images = await generateNovelAiImage({
       baseUrl: config.baseUrl,
@@ -296,8 +306,6 @@ export function useComfyUiImageGeneration() {
       // 三个「下拉 + 自定义」字段可能停在空的自定义框上 —— 空值一律落回默认，别把空串发出去
       sampler: config.sampler.trim() || DEFAULT_NOVELAI_SAMPLER,
       noiseSchedule: config.noiseSchedule.trim() || DEFAULT_NOVELAI_NOISE_SCHEDULE,
-      ucPreset: config.ucPreset,
-      qualityToggle: config.qualityToggle,
       cfgRescale: config.cfgRescale,
       signal,
     });
@@ -372,6 +380,15 @@ export function useComfyUiImageGeneration() {
     if (!isEnabled.value) {
       notificationStore.warning(t('comfyuiError.notEnabled'));
       return;
+    }
+    if (isNovelAi.value && hasNovelAiBaseUrl.value && hasNovelAiApiKey.value) {
+      const config = settingsStore.novelAi;
+      const channel = resolveNovelAiChannel(config.baseUrl);
+      const size = resolveNovelAiSize(config.sizeId, channel, config);
+      if (!isValidNovelAiSize(size.width, size.height, channel)) {
+        notificationStore.warning(t('novelaiError.invalidSize'));
+        return;
+      }
     }
     if (!isReady.value) {
       notificationStore.warning(isNovelAi.value

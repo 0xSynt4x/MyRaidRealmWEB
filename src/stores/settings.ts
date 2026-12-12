@@ -26,7 +26,19 @@ import {
 } from '../utils/comfyuiStylePresets';
 import { findImageStylePreset } from '../utils/imageStylePresets';
 import { normalizeMmspBaseUrl } from '../../runtime/mmsp';
-import { normalizeNanoBananaSettings, type NanoBananaSettings } from '../utils/nanoBananaImageClient';
+import {
+  createDefaultNanoBananaSettings,
+  normalizeNanoBananaSettings,
+  type NanoBananaSettings,
+} from '../utils/nanoBananaImageClient';
+import { resolveNovelAiSampling } from '../utils/novelAiImageClient';
+import {
+  getNovelAiQualityPrompt,
+  getNovelAiNegativePrompt,
+  type NovelAiUcPreset,
+} from '../utils/novelAiPromptPresets';
+export { NOVELAI_UC_PRESET_VALUES } from '../utils/novelAiPromptPresets';
+export type { NovelAiUcPreset } from '../utils/novelAiPromptPresets';
 import { DEFAULT_STAGE_SUMMARY_THRESHOLD, normalizeStageSummaryThreshold } from '../utils/stageSummaryThreshold';
 import {
   normalizeStandaloneSnapshotTrimSettings,
@@ -191,6 +203,24 @@ export function normalizeImagePromptLanguage(value: unknown): ImagePromptLanguag
   return value === 'zh' ? 'zh' : 'en';
 }
 
+type ImageBackendPreferences = Pick<ImageGenerationSettings, 'autoGenerate' | 'promptLanguage'>;
+
+function resolveStoredImageBackendPreferences(
+  stored: Record<string, any>,
+): Record<ImageBackend, ImageBackendPreferences> {
+  const selected = resolveStoredImageGenerationSettings(stored);
+  const resolve = (backend: ImageBackend): ImageBackendPreferences => {
+    // 旧的共用偏好只归给当时选中的渠道，其他渠道使用自己的默认值。
+    const raw = stored.imageGenerationBackendPreferences?.[backend]
+      ?? (selected.backend === backend ? selected : createDefaultImageGenerationSettings());
+    return {
+      autoGenerate: Boolean(raw.autoGenerate ?? false),
+      promptLanguage: backend === 'novelai' ? 'en' : normalizeImagePromptLanguage(raw.promptLanguage),
+    };
+  };
+  return { comfyui: resolve('comfyui'), novelai: resolve('novelai'), nanobanana: resolve('nanobanana') };
+}
+
 /**
  * 老配置迁移：早期版本没有「生图总开关 + 后端」这一层，
  * 那时 ComfyUI 的开关就是生图总开关 —— 开着就迁成「总开关开 + 后端 ComfyUI」，玩家无感。
@@ -219,7 +249,7 @@ export function resolveStoredImageGenerationSettings(
 }
 
 /** NovelAI 尺寸按渠道分档：官方要求每边为 64 的倍数，兼容站沿用旧的三档比例。 */
-export type NovelAiSizeId = 'square' | 'portrait' | 'landscape';
+export type NovelAiSizeId = 'square' | 'portrait' | 'landscape' | 'custom';
 
 export interface NovelAiSizeOption {
   id: NovelAiSizeId;
@@ -246,11 +276,6 @@ export function getNovelAiSizeOptions(channel: 'official' | 'compat'): NovelAiSi
   return channel === 'official' ? NOVELAI_OFFICIAL_SIZE_OPTIONS : NOVELAI_COMPAT_SIZE_OPTIONS;
 }
 
-/** 负面提示词预设档位：0 重 / 1 轻 / 2 Furry / 3 Human / 4 无 */
-export type NovelAiUcPreset = 0 | 1 | 2 | 3 | 4;
-
-export const NOVELAI_UC_PRESET_VALUES: NovelAiUcPreset[] = [0, 1, 2, 3, 4];
-
 /** NovelAI 出图参数（地址既能填官方，也能填兼容站） */
 export interface NovelAiSettings {
   /** 接口地址，填到路径前缀为止；程序只补 /ai/generate-image */
@@ -259,14 +284,17 @@ export interface NovelAiSettings {
   apiKey: string;
   model: string;
   sizeId: NovelAiSizeId;
+  customWidth: number;
+  customHeight: number;
   steps: number;
   scale: number;
   sampler: string;
   noiseSchedule: string;
   ucPreset: NovelAiUcPreset;
-  qualityToggle: boolean;
+  /** 实际拼在场景后的正向质量词；玩家可编辑或留空。 */
+  positivePrompt: string;
   cfgRescale: number;
-  /** 负向提示词；留空表示只用 ucPreset 那套内置负面 */
+  /** 最终负向提示词；留空表示不使用负面词。 */
   negativePrompt: string;
   /** 画风预置 id：内置预置 / custom（自定义）/ none（不拼画风） */
   stylePresetId: string;
@@ -284,14 +312,16 @@ export function createDefaultNovelAiSettings(): NovelAiSettings {
     apiKey: '',
     model: DEFAULT_NOVELAI_MODEL,
     sizeId: 'portrait',
+    customWidth: 832,
+    customHeight: 1216,
     steps: 28,
     scale: 5,
     sampler: DEFAULT_NOVELAI_SAMPLER,
     noiseSchedule: DEFAULT_NOVELAI_NOISE_SCHEDULE,
     ucPreset: 0,
-    qualityToggle: true,
+    positivePrompt: getNovelAiQualityPrompt(DEFAULT_NOVELAI_MODEL),
     cfgRescale: 0,
-    negativePrompt: '',
+    negativePrompt: getNovelAiNegativePrompt(DEFAULT_NOVELAI_MODEL, 0),
     stylePresetId: NO_STYLE_PRESET_ID,
     stylePrompt: '',
   };
@@ -305,12 +335,13 @@ function clampNumber(value: unknown, fallback: number, min: number, max: number)
 }
 
 function normalizeNovelAiSizeId(value: unknown): NovelAiSizeId {
+  if (value === 'custom') return value;
   return NOVELAI_SIZE_OPTIONS.some(option => option.id === value) ? (value as NovelAiSizeId) : 'portrait';
 }
 
 function normalizeNovelAiUcPreset(value: unknown): NovelAiUcPreset {
-  const numeric = clampNumber(value, 0, 0, 4);
-  return Math.round(numeric) as NovelAiUcPreset;
+  if (value === 'custom' || value === 0 || value === 1 || value === 3 || value === 4) return value;
+  return value === 2 ? 'custom' : 0;
 }
 
 /** 只认 NovelAI 那组已知预置 id；未知或空值落到「不用画风」 */
@@ -335,35 +366,88 @@ function resolveNovelAiStylePrompt(presetId: string, stored: unknown, fallback: 
   return typeof stored === 'string' ? stored : fallback;
 }
 
-export function normalizeNovelAiSettings(input?: Partial<NovelAiSettings> | null): NovelAiSettings {
+export function normalizeNovelAiSettings(input?: (Partial<NovelAiSettings> & { qualityToggle?: boolean }) | null): NovelAiSettings {
   const defaults = createDefaultNovelAiSettings();
+  const model = typeof input?.model === 'string' && input.model.trim() ? input.model.trim() : defaults.model;
+  const ucPreset = normalizeNovelAiUcPreset(input?.ucPreset);
+  const hasEditablePrompts = typeof input?.positivePrompt === 'string';
+  const storedNegative = typeof input?.negativePrompt === 'string' ? input.negativePrompt : '';
   const stylePresetId = normalizeNovelAiStylePresetId(input?.stylePresetId);
+  const sampling = resolveNovelAiSampling(
+    input?.baseUrl ?? '',
+    typeof input?.sampler === 'string' && input.sampler.trim() ? input.sampler.trim() : defaults.sampler,
+    typeof input?.noiseSchedule === 'string' && input.noiseSchedule.trim()
+      ? input.noiseSchedule.trim()
+      : defaults.noiseSchedule,
+  );
   return {
     baseUrl: typeof input?.baseUrl === 'string' ? input.baseUrl.trim() : defaults.baseUrl,
     apiKey: typeof input?.apiKey === 'string' ? input.apiKey : defaults.apiKey,
-    model: typeof input?.model === 'string' && input.model.trim() ? input.model.trim() : defaults.model,
+    model,
     sizeId: normalizeNovelAiSizeId(input?.sizeId),
+    // 保留非法输入，由界面与发送前验证拦截，不能悄悄改成另一个尺寸。
+    customWidth: input?.customWidth ?? defaults.customWidth,
+    customHeight: input?.customHeight ?? defaults.customHeight,
     // 步数范围给宽（1–50）：不同站、不同模型代次的可选范围不一样，别写死 8–12
     steps: Math.round(clampNumber(input?.steps, defaults.steps, 1, 50)),
     scale: clampNumber(input?.scale, defaults.scale, 0, 20),
-    sampler: typeof input?.sampler === 'string' && input.sampler.trim() ? input.sampler.trim() : defaults.sampler,
-    noiseSchedule:
-      typeof input?.noiseSchedule === 'string' && input.noiseSchedule.trim()
-        ? input.noiseSchedule.trim()
-        : defaults.noiseSchedule,
-    ucPreset: normalizeNovelAiUcPreset(input?.ucPreset),
-    qualityToggle: Boolean(input?.qualityToggle ?? defaults.qualityToggle),
+    ...sampling,
+    ucPreset,
+    positivePrompt: hasEditablePrompts ? input!.positivePrompt! : input?.qualityToggle === false ? '' : getNovelAiQualityPrompt(model),
     cfgRescale: clampNumber(input?.cfgRescale, defaults.cfgRescale, 0, 1),
-    negativePrompt: typeof input?.negativePrompt === 'string' ? input.negativePrompt : defaults.negativePrompt,
+    negativePrompt: hasEditablePrompts ? storedNegative : [getNovelAiNegativePrompt(model, ucPreset), storedNegative].filter(Boolean).join(', '),
     stylePresetId,
     stylePrompt: resolveNovelAiStylePrompt(stylePresetId, input?.stylePrompt, defaults.stylePrompt),
   };
 }
 
 /** 按尺寸档位取实际宽高 */
-export function resolveNovelAiSize(sizeId: string, channel: 'official' | 'compat' = 'compat'): NovelAiSizeOption {
+export function resolveNovelAiSize(
+  sizeId: string,
+  channel: 'official' | 'compat' = 'compat',
+  custom?: Pick<NovelAiSettings, 'customWidth' | 'customHeight'>,
+): NovelAiSizeOption {
+  if (sizeId === 'custom') return { id: 'custom', width: custom?.customWidth ?? 0, height: custom?.customHeight ?? 0 };
   const options = getNovelAiSizeOptions(channel);
   return options.find(option => option.id === sizeId) ?? options[1];
+}
+
+/** 仅本次参数修复升级一次；不要跟随应用版本递增，以免每次发布都重置玩家设置。 */
+const IMAGE_GENERATION_SETTINGS_VERSION = 1;
+
+function migrateImageGenerationSettings(stored: Record<string, any>): Record<string, any> {
+  if (Number(stored.imageGenerationSettingsVersion) >= IMAGE_GENERATION_SETTINGS_VERSION) return stored;
+
+  const comfyUi = normalizeComfyUiSettings(stored.comfyUi);
+  const novelAi = normalizeNovelAiSettings(stored.novelAi);
+  const nanoBanana = normalizeNanoBananaSettings(stored.nanoBanana);
+  const defaults = createDefaultImageGenerationSettings();
+  return {
+    ...stored,
+    imageGenerationSettingsVersion: IMAGE_GENERATION_SETTINGS_VERSION,
+    imageGeneration: {
+      ...resolveStoredImageGenerationSettings(stored),
+      autoGenerate: defaults.autoGenerate,
+      promptLanguage: defaults.promptLanguage,
+    },
+    imageGenerationBackendPreferences: undefined,
+    comfyUi: {
+      ...createDefaultComfyUiSettings(),
+      baseUrl: comfyUi.baseUrl,
+      workflowJson: comfyUi.workflowJson,
+      workflowApiJson: comfyUi.workflowApiJson,
+      positiveNodeId: comfyUi.positiveNodeId,
+      positiveNodeManual: comfyUi.positiveNodeManual,
+      negativeNodeId: comfyUi.negativeNodeId,
+    },
+    novelAi: { ...createDefaultNovelAiSettings(), baseUrl: novelAi.baseUrl, apiKey: novelAi.apiKey },
+    nanoBanana: {
+      ...createDefaultNanoBananaSettings(),
+      provider: nanoBanana.provider,
+      baseUrl: nanoBanana.baseUrl,
+      apiKey: nanoBanana.apiKey,
+    },
+  };
 }
 
 export function resolveStoredStandaloneLocalContentSettings(input: {
@@ -667,7 +751,8 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   };
 
-  const stored = loadFromStorage();
+  const loadedSettings = loadFromStorage();
+  const stored = migrateImageGenerationSettings(loadedSettings);
 
   const locale = ref<Locale>(isLocale(stored.locale) ? stored.locale : DEFAULT_LOCALE);
   setCurrentLocale(locale.value);
@@ -832,14 +917,56 @@ export const useSettingsStore = defineStore('settings', () => {
     ...(stored.backgroundImage || {}),
   });
 
-  // 生图总开关与后端选择（两条后端二选一，配置各自保留）
-  const imageGeneration = ref<ImageGenerationSettings>(resolveStoredImageGenerationSettings(stored));
+  // 总开关与当前渠道共用；自动生图、提示词语言直接读写当前渠道的偏好，切换不复制参数。
+  const storedImageGeneration = resolveStoredImageGenerationSettings(stored);
+  const imageGenerationBackendPreferences = ref(resolveStoredImageBackendPreferences(stored));
+  const imageGeneration = ref<ImageGenerationSettings>({
+    enabled: storedImageGeneration.enabled,
+    backend: storedImageGeneration.backend,
+    get autoGenerate() {
+      return imageGenerationBackendPreferences.value[this.backend].autoGenerate;
+    },
+    set autoGenerate(value: boolean) {
+      imageGenerationBackendPreferences.value[this.backend].autoGenerate = value;
+    },
+    get promptLanguage() {
+      return imageGenerationBackendPreferences.value[this.backend].promptLanguage;
+    },
+    set promptLanguage(value: ImagePromptLanguage) {
+      imageGenerationBackendPreferences.value[this.backend].promptLanguage =
+        this.backend === 'novelai' ? 'en' : normalizeImagePromptLanguage(value);
+    },
+  });
 
   // 本地 ComfyUI 生图配置
   const comfyUi = ref<ComfyUiSettings>(normalizeComfyUiSettings(stored.comfyUi));
 
   // NovelAI 兼容接口配置（Key 与地址只在本机，不进存档）
   const novelAi = ref<NovelAiSettings>(normalizeNovelAiSettings(stored.novelAi));
+  watch(
+    () => novelAi.value.model,
+    (model, previousModel) => {
+      // 跟随模型更新未编辑的官方文本，手改或清空过的内容始终保留。
+      const previousQuality = getNovelAiQualityPrompt(previousModel);
+      if (previousQuality && novelAi.value.positivePrompt === previousQuality && getNovelAiQualityPrompt(model)) {
+        novelAi.value.positivePrompt = getNovelAiQualityPrompt(model);
+      }
+      const preset = novelAi.value.ucPreset;
+      if (preset !== 'custom' && getNovelAiQualityPrompt(model)
+        && novelAi.value.negativePrompt === getNovelAiNegativePrompt(previousModel, preset)) {
+        novelAi.value.negativePrompt = getNovelAiNegativePrompt(model, preset);
+      }
+    },
+    { flush: 'sync' },
+  );
+  watch(
+    () => [novelAi.value.baseUrl, novelAi.value.sampler, novelAi.value.noiseSchedule] as const,
+    ([baseUrl, sampler, noiseSchedule]) => {
+      const sampling = resolveNovelAiSampling(baseUrl, sampler, noiseSchedule);
+      if (sampling.sampler !== sampler) novelAi.value.sampler = sampling.sampler;
+      if (sampling.noiseSchedule !== noiseSchedule) novelAi.value.noiseSchedule = sampling.noiseSchedule;
+    },
+  );
   const nanoBanana = ref<NanoBananaSettings>(normalizeNanoBananaSettings(stored.nanoBanana));
 
   const standaloneLocalContent = ref<StandaloneLocalContentSettings>(
@@ -885,6 +1012,13 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   };
 
+  function setBackgroundImageUrl(imageUrl: string): boolean {
+    const next = { ...backgroundImage.value, imageUrl };
+    if (!saveStoragePatch({ backgroundImage: next })) return false;
+    backgroundImage.value = next;
+    return true;
+  }
+
   const getNormalizedApiPool = () => apiPool.value.map(item => normalizeApiConfig(item));
 
   // 自动保存非 API 设置；API 池内容改为显式保存
@@ -910,6 +1044,8 @@ export const useSettingsStore = defineStore('settings', () => {
       mapUpdateInterval: mapUpdateInterval.value,
       renderWindow: renderWindow.value,
       imageGeneration: imageGeneration.value,
+      imageGenerationSettingsVersion: stored.imageGenerationSettingsVersion,
+      imageGenerationBackendPreferences: imageGenerationBackendPreferences.value,
       comfyUi: comfyUi.value,
       novelAi: novelAi.value,
       nanoBanana: nanoBanana.value,
@@ -980,6 +1116,7 @@ export const useSettingsStore = defineStore('settings', () => {
       mapUpdateInterval,
       renderWindow,
       imageGeneration,
+      imageGenerationBackendPreferences,
       comfyUi,
       novelAi,
       nanoBanana,
@@ -989,6 +1126,9 @@ export const useSettingsStore = defineStore('settings', () => {
       deep: true,
     },
   );
+
+  // 首次打开就落盘重置后的参数与迁移标记，不等玩家改设置，避免下次刷新再次重置。
+  if (stored !== loadedSettings) saveBasicSettingsToStorage();
 
   // 勾选主 API / 辅助 API / 抽奖 API / 审稿 API / 改稿 API、切换自动重试开关、调首字超时 → 立即落盘（池里的编辑内容仍走显式保存）
   watch(
@@ -1092,6 +1232,7 @@ export const useSettingsStore = defineStore('settings', () => {
     novelAi,
     nanoBanana,
     featureSoundEnabled,
+    setBackgroundImageUrl,
     persistApiPool,
     persistApiSelection,
   };

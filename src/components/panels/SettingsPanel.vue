@@ -1,27 +1,72 @@
 <template>
   <div class="settings-panel">
-    <div class="settings-tabs">
-      <button :class="{ active: currentTab === 'ui' }" @click="currentTab = 'ui'">
+    <div class="settings-tabs" role="tablist" :aria-label="t('nav.settings')" @keydown="onTabKeydown">
+      <button
+        :id="'settings-tab-ui'"
+        :class="{ active: currentTab === 'ui' }"
+        role="tab"
+        :aria-selected="currentTab === 'ui'"
+        :tabindex="currentTab === 'ui' ? 0 : -1"
+        :aria-controls="'settings-ui'"
+        @click="currentTab = 'ui'"
+      >
         <i class="ti ti-palette"></i> {{ t('settings.tab.ui') }}
       </button>
-      <button :class="{ active: currentTab === 'features' }" @click="currentTab = 'features'">
+      <button
+        :id="'settings-tab-features'"
+        :class="{ active: currentTab === 'features' }"
+        role="tab"
+        :aria-selected="currentTab === 'features'"
+        :tabindex="currentTab === 'features' ? 0 : -1"
+        :aria-controls="'settings-features'"
+        @click="currentTab = 'features'"
+      >
         <i class="ti ti-adjustments"></i> {{ t('settings.tab.features') }}
       </button>
-      <button :class="{ active: currentTab === 'textToImage' }" @click="currentTab = 'textToImage'">
-        {{ t('settings.tab.textToImage') }}
+      <button
+        :id="'settings-tab-textToImage'"
+        :class="{ active: currentTab === 'textToImage' }"
+        role="tab"
+        :aria-selected="currentTab === 'textToImage'"
+        :tabindex="currentTab === 'textToImage' ? 0 : -1"
+        :aria-controls="'settings-textToImage'"
+        @click="currentTab = 'textToImage'"
+      >
+        <i class="ti ti-wand"></i> {{ t('settings.tab.textToImage') }}
       </button>
-      <button :class="{ active: currentTab === 'api' }" @click="currentTab = 'api'">
-        {{ t('settings.tab.api') }}
+      <button
+        :id="'settings-tab-api'"
+        :class="{ active: currentTab === 'api' }"
+        role="tab"
+        :aria-selected="currentTab === 'api'"
+        :tabindex="currentTab === 'api' ? 0 : -1"
+        :aria-controls="'settings-api'"
+        @click="currentTab = 'api'"
+      >
+        <i class="ti ti-server"></i> {{ t('settings.tab.api') }}
       </button>
       <button
         v-if="!props.hideWorldbookTab"
+        :id="'settings-tab-worldbook'"
         :class="{ active: currentTab === 'worldbook' }"
+        role="tab"
+        :aria-selected="currentTab === 'worldbook'"
+        :tabindex="currentTab === 'worldbook' ? 0 : -1"
+        :aria-controls="'settings-worldbook'"
         @click="currentTab = 'worldbook'"
       >
-        {{ t('settings.tab.worldbookManager') }}
+        <i class="ti ti-book"></i> {{ t('settings.tab.worldbookManager') }}
       </button>
-      <button :class="{ active: currentTab === 'archive' }" @click="currentTab = 'archive'">
-        {{ t('settings.tab.archiveManager') }}
+      <button
+        :id="'settings-tab-archive'"
+        :class="{ active: currentTab === 'archive' }"
+        role="tab"
+        :aria-selected="currentTab === 'archive'"
+        :tabindex="currentTab === 'archive' ? 0 : -1"
+        :aria-controls="'settings-archive'"
+        @click="currentTab = 'archive'"
+      >
+        <i class="ti ti-archive"></i> {{ t('settings.tab.archiveManager') }}
       </button>
       <button class="declaration-tab-btn" :title="t('settings.tab.declaration')" @click="showDeclaration = true">
         <i class="ti ti-certificate"></i>
@@ -32,7 +77,13 @@
     <DeclarationModal :visible="showDeclaration" @close="showDeclaration = false" />
 
     <!-- ==================== 界面设置标签页（重新设计） ==================== -->
-    <div v-show="currentTab === 'ui'" class="ui-settings">
+    <div
+      v-show="currentTab === 'ui'"
+      id="settings-ui"
+      class="ui-settings"
+      role="tabpanel"
+      aria-labelledby="settings-tab-ui"
+    >
       <!-- ─── 外观 ─── -->
       <div class="setting-card ui-card">
         <h3 class="card-title"><i class="ti ti-palette"></i>{{ t('settings.card.appearance') }}</h3>
@@ -270,16 +321,22 @@
     </div>
 
     <!-- ==================== 功能设置标签页 ==================== -->
-    <div v-show="currentTab === 'features'" class="ui-settings">
+    <div
+      v-show="currentTab === 'features'"
+      id="settings-features"
+      class="ui-settings settings-content"
+      role="tabpanel"
+      aria-labelledby="settings-tab-features"
+    >
       <!-- ─── 功能 ─── -->
       <div class="setting-card ui-card">
-        <h3 class="card-title"><i class="ti ti-adjustments"></i>{{ t('settings.card.features') }}</h3>
+        <h3 class="card-title"><i class="ti ti-adjustments"></i>{{ t('settings.group.reading') }}</h3>
 
         <!-- 自动滚动 -->
         <div class="setting-row">
           <span class="row-label">{{ t('settings.autoScroll') }}</span>
           <label class="toggle-switch">
-            <input v-model="autoScroll" type="checkbox" />
+            <input v-model="autoScroll" :aria-label="t('settings.autoScroll')" type="checkbox" />
             <span class="toggle-track"></span>
           </label>
         </div>
@@ -289,6 +346,8 @@
           <span class="row-label">{{ t('settings.renderWindow') }}</span>
           <input
             v-model.number="renderWindow"
+            :aria-label="t('settings.renderWindow')"
+            :title="t('settings.renderWindowHint')"
             class="api-first-token-timeout-input"
             type="number"
             :min="RENDER_WINDOW_MIN"
@@ -296,14 +355,21 @@
             step="50"
             @change="commitRenderWindow"
           />
-          <span class="row-value status">{{ t('settings.renderWindowHint') }}</span>
         </div>
 
         <!-- AI 请求结束提示音 -->
         <div class="setting-row">
           <span class="row-label">{{ t('settings.featureSoundEnabled') }}</span>
+          <button
+            type="button"
+            class="chip settings-sound-preview"
+            :title="t('settings.soundPreview')"
+            @click="playNotificationSoundStandalone"
+          >
+            <i class="ti ti-volume"></i>{{ t('settings.soundPreview') }}
+          </button>
           <label class="toggle-switch">
-            <input v-model="featureSoundEnabled" type="checkbox" />
+            <input v-model="featureSoundEnabled" :aria-label="t('settings.featureSoundEnabled')" type="checkbox" />
             <span class="toggle-track"></span>
           </label>
         </div>
@@ -318,14 +384,16 @@
               rel="noopener noreferrer"
               class="help-link"
               :title="t('settings.onlineModeHelp')"
+              :aria-label="t('settings.onlineModeHelp')"
             >
-              <i class="ti ti-help-circle"></i>
+              <i class="ti ti-external-link"></i>
             </a>
           </span>
           <div class="inline-toggle-group">
             <label class="toggle-switch">
               <input
                 :checked="onlineModeEnabled"
+                :aria-label="t('settings.onlineMode')"
                 type="checkbox"
                 @change="handleOnlineModeToggle(!onlineModeEnabled)"
               />
@@ -334,10 +402,53 @@
           </div>
         </div>
 
+        <!-- 选项点击行为 -->
+        <div class="setting-row">
+          <span class="row-label">{{ t('settings.optionClick') }}</span>
+          <div class="seg-control" role="radiogroup" :aria-label="t('settings.optionClick')">
+            <input
+              id="action-replace"
+              type="radio"
+              name="action-behavior"
+              value="replace"
+              :checked="actionOptionBehavior === 'replace'"
+              @change="actionOptionBehavior = 'replace'"
+            />
+            <label for="action-replace" :title="t('settings.optionBehavior.replaceSummary')">{{
+              t('settings.optionBehavior.replace')
+            }}</label>
+            <input
+              id="action-append"
+              type="radio"
+              name="action-behavior"
+              value="append"
+              :checked="actionOptionBehavior === 'append'"
+              @change="actionOptionBehavior = 'append'"
+            />
+            <label for="action-append" :title="t('settings.optionBehavior.appendSummary')">{{
+              t('settings.optionBehavior.append')
+            }}</label>
+            <span class="seg-indicator"></span>
+          </div>
+        </div>
+      </div>
+      <div class="setting-card ui-card">
+        <h3 class="card-title">
+          <i class="ti ti-adjustments"></i>{{ t('settings.group.rules') }}
+          <SettingsHelp
+            :text="
+              [
+                t('settings.survival.off') + '：' + t('settings.survival.summary.off'),
+                t('settings.survival.basic') + '：' + t('settings.survival.summary.basic'),
+                t('settings.survival.full') + '：' + t('settings.survival.summary.full'),
+              ].join('\n')
+            "
+          />
+        </h3>
         <!-- 生存系统 -->
         <div class="setting-row">
           <span class="row-label">{{ t('settings.survivalSystem') }}</span>
-          <div class="seg-control">
+          <div class="seg-control" role="radiogroup" :aria-label="t('settings.survivalSystem')">
             <input
               id="survival-off"
               type="radio"
@@ -367,37 +478,47 @@
             <label for="survival-full">{{ t('settings.survival.full') }}</label>
             <span class="seg-indicator"></span>
           </div>
-          <span class="row-value status">{{
-            survivalModeFromStatData === '关闭'
-              ? t('settings.survival.summary.off')
-              : survivalModeFromStatData === '基础模式'
-                ? t('settings.survival.summary.basic')
-                : t('settings.survival.summary.full')
-          }}</span>
         </div>
 
         <!-- 世界难度 -->
-        <div class="setting-row stacked">
-          <span class="row-label">{{ t('settings.worldDifficulty') }}</span>
-          <div class="chip-group">
+        <div class="setting-row">
+          <span class="row-label" :title="t('settings.worldDifficulty.alwaysOnRule')">{{
+            t('settings.worldDifficulty')
+          }}</span>
+          <div class="route-segment-control" role="group" :aria-label="t('settings.worldDifficulty')">
             <button
               v-for="difficulty in WORLD_DIFFICULTIES"
               :key="difficulty"
               type="button"
-              :class="['chip', { active: worldDifficulty === difficulty }]"
+              :class="['route-segment-btn', { active: worldDifficulty === difficulty }]"
+              :aria-pressed="worldDifficulty === difficulty"
               @click="handleWorldDifficultyChange(difficulty)"
             >
               {{ worldDifficultyLabelMap[difficulty] }}
             </button>
           </div>
-          <span class="row-value status">{{ t('settings.worldDifficulty.alwaysOnRule') }}</span>
         </div>
+      </div>
 
+      <div class="setting-card ui-card">
+        <h3 class="card-title">
+          <i class="ti ti-cut"></i>{{ t('settings.group.aiContext') }}
+          <SettingsHelp
+            id="snapshot-player-data-hint"
+            :text="
+              [
+                t('settings.bodyRequestCount') + '：' + t('settings.bodyRequestCountHint'),
+                t('settings.snapshotTrim.playerDataTitle') + '：' + t('settings.snapshotTrim.playerDataHint'),
+              ].join('\n\n')
+            "
+          />
+        </h3>
         <!-- 正文请求次数 -->
         <div class="setting-row">
           <span class="row-label">{{ t('settings.bodyRequestCount') }}</span>
           <input
             v-model.number="bodyRequestCount"
+            :aria-label="t('settings.bodyRequestCount')"
             class="api-first-token-timeout-input"
             type="number"
             :min="BODY_REQUEST_COUNT_MIN"
@@ -405,201 +526,234 @@
             step="1"
             @change="commitBodyRequestCount"
           />
-          <span class="row-value status">{{ t('settings.bodyRequestCountHint') }}</span>
         </div>
 
-        <!-- 选项点击行为 -->
-        <div class="setting-row">
-          <span class="row-label">{{ t('settings.optionClick') }}</span>
-          <div class="seg-control">
-            <input
-              id="action-replace"
-              type="radio"
-              name="action-behavior"
-              value="replace"
-              :checked="actionOptionBehavior === 'replace'"
-              @change="actionOptionBehavior = 'replace'"
-            />
-            <label for="action-replace">{{ t('settings.optionBehavior.replace') }}</label>
-            <input
-              id="action-append"
-              type="radio"
-              name="action-behavior"
-              value="append"
-              :checked="actionOptionBehavior === 'append'"
-              @change="actionOptionBehavior = 'append'"
-            />
-            <label for="action-append">{{ t('settings.optionBehavior.append') }}</label>
-            <span class="seg-indicator"></span>
+        <details class="settings-disclosure">
+          <summary>
+            {{ t('settings.snapshotTrim.title') }}<span class="settings-summary-value">{{ snapshotTrimSummary }}</span>
+          </summary>
+          <fieldset class="snapshot-trim-player-data-group">
+            <legend class="snapshot-trim-group-title">
+              {{ t('settings.snapshotTrim.playerDataTitle') }}
+            </legend>
+
+            <div class="snapshot-trim-row">
+              <label for="snapshot-send-player-skills" class="snapshot-trim-label">{{
+                t('settings.snapshotTrim.sendPlayerSkills')
+              }}</label>
+              <label class="toggle-switch">
+                <input
+                  id="snapshot-send-player-skills"
+                  v-model="snapshotTrim.sendPlayerSkills"
+                  type="checkbox"
+                  aria-describedby="snapshot-player-data-hint"
+                />
+                <span class="toggle-track"></span>
+              </label>
+            </div>
+
+            <div class="snapshot-trim-row">
+              <label for="snapshot-send-player-items" class="snapshot-trim-label">{{
+                t('settings.snapshotTrim.sendPlayerItems')
+              }}</label>
+              <label class="toggle-switch">
+                <input
+                  id="snapshot-send-player-items"
+                  v-model="snapshotTrim.sendPlayerItems"
+                  type="checkbox"
+                  aria-describedby="snapshot-player-data-hint"
+                />
+                <span class="toggle-track"></span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="snapshot-trim-npc-group">
+            <div class="snapshot-trim-row">
+              <span class="snapshot-trim-label">{{ t('settings.snapshotTrim.trimNpc') }}</span>
+              <label class="toggle-switch">
+                <input
+                  v-model="snapshotTrim.trimNpc"
+                  :aria-label="t('settings.snapshotTrim.trimNpc')"
+                  type="checkbox"
+                />
+                <span class="toggle-track"></span>
+              </label>
+            </div>
           </div>
-          <span class="row-value status">{{
-            actionOptionBehavior === 'replace'
-              ? t('settings.optionBehavior.replaceSummary')
-              : t('settings.optionBehavior.appendSummary')
-          }}</span>
-        </div>
-      </div>
-
-      <!-- ─── 上下文裁剪 ─── -->
-      <div class="setting-card ui-card">
-        <h3 class="card-title"><i class="ti ti-cut"></i>{{ t('settings.snapshotTrim.title') }}</h3>
-
-        <fieldset class="snapshot-trim-player-data-group">
-          <legend class="snapshot-trim-group-title">
-            {{ t('settings.snapshotTrim.playerDataTitle') }}
-          </legend>
-          <p id="snapshot-player-data-hint" class="card-hint">{{
-            t('settings.snapshotTrim.playerDataHint')
-          }}</p>
-
-          <div class="snapshot-trim-row">
-            <label for="snapshot-send-player-skills" class="snapshot-trim-label">{{
-              t('settings.snapshotTrim.sendPlayerSkills')
-            }}</label>
-            <label class="toggle-switch">
-              <input
-                id="snapshot-send-player-skills"
-                v-model="snapshotTrim.sendPlayerSkills"
-                type="checkbox"
-                aria-describedby="snapshot-player-data-hint"
-              />
-              <span class="toggle-track"></span>
-            </label>
-          </div>
-
-          <div class="snapshot-trim-row">
-            <label for="snapshot-send-player-items" class="snapshot-trim-label">{{
-              t('settings.snapshotTrim.sendPlayerItems')
-            }}</label>
-            <label class="toggle-switch">
-              <input
-                id="snapshot-send-player-items"
-                v-model="snapshotTrim.sendPlayerItems"
-                type="checkbox"
-                aria-describedby="snapshot-player-data-hint"
-              />
-              <span class="toggle-track"></span>
-            </label>
-          </div>
-        </fieldset>
-
-        <div class="snapshot-trim-npc-group">
-          <div class="snapshot-trim-row">
-            <span class="snapshot-trim-label">{{ t('settings.snapshotTrim.trimNpc') }}</span>
-            <label class="toggle-switch">
-              <input v-model="snapshotTrim.trimNpc" type="checkbox" />
-              <span class="toggle-track"></span>
-            </label>
-          </div>
-        </div>
+        </details>
       </div>
     </div>
 
     <!-- ==================== 文生图标签页 ==================== -->
-    <div v-show="currentTab === 'textToImage'" class="ui-settings">
+    <div
+      v-show="currentTab === 'textToImage'"
+      id="settings-textToImage"
+      class="ui-settings settings-content"
+      role="tabpanel"
+      aria-labelledby="settings-tab-textToImage"
+    >
       <ImageGenerationSettingsCard />
     </div>
 
     <!-- ==================== API 配置标签页 ==================== -->
-    <div v-show="currentTab === 'api'" class="api-dashboard">
+    <div
+      v-show="currentTab === 'api'"
+      id="settings-api"
+      class="api-dashboard settings-content"
+      role="tabpanel"
+      aria-labelledby="settings-tab-api"
+    >
       <div class="dash-card compact">
         <div class="card-header">
-          <i class="ti ti-server"></i>
-          <span>{{ t('settings.apiList') }}</span>
-          <button class="inline-icon-btn ui-icon-btn" @click="handleAddApi">
+          <button
+            type="button"
+            class="api-list-toggle"
+            :aria-expanded="apiListExpanded"
+            aria-controls="settings-api-list"
+            @click="apiListExpanded = !apiListExpanded"
+          >
+            <i class="ti" :class="apiListExpanded ? 'ti-chevron-down' : 'ti-chevron-right'"></i>
+            <i class="ti ti-server"></i>
+            <span>{{ t('settings.apiList') }}</span>
+            <span class="settings-summary-value">{{ apiPool.length }}</span>
+          </button>
+          <button class="inline-icon-btn ui-icon-btn" :title="t('settings.addApi')" @click="handleAddApi">
             <i class="ti ti-plus"></i>
           </button>
+          <SettingsHelp :text="t('settings.apiListDesc')" />
         </div>
-        <p class="api-header-desc">{{ t('settings.apiListDesc') }}</p>
 
-        <div class="api-list">
-          <div v-for="(api, index) in apiPool" :key="api.id" class="api-item">
-            <div class="api-item-head">
-              <button class="api-item-title" @click="toggleCollapse(index)">
-                <i :class="['ti', api.collapsed ? 'ti-chevron-right' : 'ti-chevron-down']"></i>
-                <span>{{ t('settings.apiCardTitle', { index: index + 1 }) }}</span>
-                <small v-if="api.model">{{ api.model }}</small>
-              </button>
-              <div class="api-item-actions">
-                <button class="inline-icon-btn ui-icon-btn" :disabled="index === 0" @click="moveApiUp(index)">
-                  <i class="ti ti-arrow-up"></i>
+        <div v-show="apiListExpanded" id="settings-api-list">
+          <div class="api-list">
+            <div v-for="(api, index) in apiPool" :key="api.id" class="api-item">
+              <div class="api-item-head">
+                <button class="api-item-title" :aria-expanded="!api.collapsed" @click="toggleCollapse(index)">
+                  <i :class="['ti', api.collapsed ? 'ti-chevron-right' : 'ti-chevron-down']"></i>
+                  <span>{{ t('settings.apiCardTitle', { index: index + 1 }) }}</span>
+                  <small v-if="api.model">{{ api.model }}</small>
+                  <small>{{ apiSite(api.apiurl) }}</small>
+                  <small :class="{ 'api-unsaved': apiIsDirty(api) }">{{
+                    t(apiIsDirty(api) ? 'settings.unsaved' : 'settings.saved')
+                  }}</small>
                 </button>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="index === apiPool.length - 1"
-                  @click="moveApiDown(index)"
-                >
-                  <i class="ti ti-arrow-down"></i>
-                </button>
-                <button class="inline-icon-btn ui-icon-btn" @click="duplicateApiAndPersist(index)">
-                  <i class="ti ti-copy"></i>
-                </button>
-                <button
-                  class="inline-icon-btn danger ui-icon-btn"
-                  :disabled="apiPool.length <= 1"
-                  @click="removeApiAndDetach(index)"
-                >
-                  <i class="ti ti-trash"></i>
-                </button>
-              </div>
-            </div>
-
-            <div v-if="!api.collapsed" class="api-item-body">
-              <div class="config-grid">
-                <div class="config-row">
-                  <label><i class="ti ti-cloud"></i></label>
-                  <select v-model="api.source" @change="handleCardSourceChange(index)">
-                    <option value="openai_compatible">OpenAI</option>
-                    <option value="mmsp">MMSP</option>
-                  </select>
-                </div>
-
-                <div class="config-row full">
-                  <label><i class="ti ti-link"></i></label>
-                  <input v-model="api.apiurl" type="text" :placeholder="t('settings.apiUrlPlaceholder')" />
-                </div>
-
-                <div class="config-row full">
-                  <label><i class="ti ti-key"></i></label>
-                  <input v-model="api.key" type="password" :placeholder="t('settings.apiKeyPlaceholder')" />
-                </div>
-
-                <div class="config-row full">
-                  <label><i class="ti ti-cpu"></i></label>
-                  <select v-if="api.availableModels.length > 0" v-model="api.model" class="model-select">
-                    <option value="" disabled>{{ t('settings.selectModel') }}</option>
-                    <option v-for="model in api.availableModels" :key="model" :value="model">{{ model }}</option>
-                  </select>
-                  <input
-                    v-else
-                    v-model="api.model"
-                    type="text"
-                    :placeholder="t('settings.modelPlaceholder')"
-                    class="model-select"
-                  />
+                <div class="api-item-actions">
                   <button
                     class="inline-icon-btn ui-icon-btn"
-                    :disabled="isLoadingById[api.id]"
-                    @click="fetchModels(index, api.id)"
+                    :disabled="index === 0"
+                    :title="t('settings.moveUp')"
+                    @click="moveApiUp(index)"
                   >
-                    <i :class="['ti', isLoadingById[api.id] ? 'ti-loader-2 ti-spin' : 'ti-download']"></i>
+                    <i class="ti ti-arrow-up"></i>
+                  </button>
+                  <button
+                    class="inline-icon-btn ui-icon-btn"
+                    :disabled="index === apiPool.length - 1"
+                    :title="t('settings.moveDown')"
+                    @click="moveApiDown(index)"
+                  >
+                    <i class="ti ti-arrow-down"></i>
+                  </button>
+                  <button
+                    class="inline-icon-btn ui-icon-btn"
+                    :title="t('settings.duplicateApi')"
+                    @click="duplicateApiAndPersist(index)"
+                  >
+                    <i class="ti ti-copy"></i>
+                  </button>
+                  <button
+                    class="inline-icon-btn danger ui-icon-btn"
+                    :disabled="apiPool.length <= 1"
+                    :title="t('settings.delete')"
+                    @click="removeApiAndDetach(index)"
+                  >
+                    <i class="ti ti-trash"></i>
                   </button>
                 </div>
               </div>
 
-              <div class="action-row-combined">
-                <button class="icon-btn primary save-btn-inline" @click="saveApiCard(index)">
-                  <i class="ti ti-check"></i>
-                  <span>{{ t('settings.saveThisApi') }}</span>
-                </button>
+              <div v-if="!api.collapsed" class="api-item-body">
+                <div class="config-grid">
+                  <div class="config-row">
+                    <label :for="`api-${api.id}-source`"
+                      ><i class="ti ti-cloud"></i><span>{{ t('settings.source') }}</span></label
+                    >
+                    <select :id="`api-${api.id}-source`" v-model="api.source" @change="handleCardSourceChange(index)">
+                      <option value="openai_compatible">OpenAI</option>
+                      <option value="mmsp">MMSP</option>
+                    </select>
+                  </div>
+
+                  <div class="config-row full">
+                    <label :for="`api-${api.id}-apiUrl`"
+                      ><i class="ti ti-link"></i><span>{{ t('settings.apiUrl') }}</span></label
+                    >
+                    <input
+                      :id="`api-${api.id}-apiUrl`"
+                      v-model="api.apiurl"
+                      type="text"
+                      :placeholder="t('settings.apiUrlPlaceholder')"
+                    />
+                  </div>
+
+                  <div class="config-row full">
+                    <label :for="`api-${api.id}-apiKey`"
+                      ><i class="ti ti-key"></i><span>{{ t('settings.apiKey') }}</span></label
+                    >
+                    <input
+                      :id="`api-${api.id}-apiKey`"
+                      v-model="api.key"
+                      type="password"
+                      :placeholder="t('settings.apiKeyPlaceholder')"
+                    />
+                  </div>
+
+                  <div class="config-row full">
+                    <label :for="`api-${api.id}-model`"
+                      ><i class="ti ti-cpu"></i><span>{{ t('settings.model') }}</span></label
+                    >
+                    <select
+                      v-if="api.availableModels.length > 0"
+                      :id="`api-${api.id}-model`"
+                      v-model="api.model"
+                      class="model-select"
+                    >
+                      <option value="" disabled>{{ t('settings.selectModel') }}</option>
+                      <option v-for="model in api.availableModels" :key="model" :value="model">{{ model }}</option>
+                    </select>
+                    <input
+                      v-else
+                      :id="`api-${api.id}-model`"
+                      v-model="api.model"
+                      type="text"
+                      :placeholder="t('settings.modelPlaceholder')"
+                      class="model-select"
+                    />
+                    <button
+                      class="inline-icon-btn ui-icon-btn"
+                      :disabled="isLoadingById[api.id]"
+                      :title="t('settings.model')"
+                      @click="fetchModels(index, api.id)"
+                    >
+                      <i :class="['ti', isLoadingById[api.id] ? 'ti-loader-2 ti-spin' : 'ti-download']"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="action-row-combined">
+                  <button class="icon-btn primary save-btn-inline" @click="saveApiCard(index)">
+                    <i class="ti ti-check"></i>
+                    <span>{{ t('settings.saveThisApi') }}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div v-if="saveResult" :class="['result-bar', saveResult.success ? 'success' : 'error']">
-          <i :class="['ti', saveResult.success ? 'ti-circle-check' : 'ti-circle-x']"></i>
-          <span>{{ saveResult.message }}</span>
+          <div v-if="saveResult" :class="['result-bar', saveResult.success ? 'success' : 'error']">
+            <i :class="['ti', saveResult.success ? 'ti-circle-check' : 'ti-circle-x']"></i>
+            <span>{{ saveResult.message }}</span>
+          </div>
         </div>
       </div>
 
@@ -607,259 +761,83 @@
         <div class="card-header">
           <i class="ti ti-adjustments"></i>
           <span>{{ t('settings.apiUsageTitle') }}</span>
+          <SettingsHelp
+            :text="
+              [t('settings.apiUsageDesc'), ...apiRoles.map(role => t(role.label) + '：' + t(role.hint))].join('\n\n')
+            "
+          />
         </div>
-        <p class="api-header-desc">{{ t('settings.apiUsageDesc') }}</p>
 
-        <div class="api-role-block">
-          <div class="api-role-head">
-            <span>{{ t('settings.mainApiRoleLabel') }}</span>
-            <small>{{ t('settings.mainApiRoleHint') }}</small>
-          </div>
-          <div class="api-role-list">
-            <div
-              v-for="api in mainApiOrderedPool"
-              :key="api.id"
-              :class="['api-role-row', { active: mainApiIds.includes(api.id) }]"
-            >
-              <button class="api-role-toggle" @click="toggleMainApiSelection(api.id)">
-                <span class="api-role-check"><i class="ti ti-check"></i></span>
-                <span>{{ apiPoolLabel(api, apiPool.indexOf(api)) }}</span>
-              </button>
-              <template v-if="mainApiIds.includes(api.id)">
-                <span class="api-role-order">
-                  {{ t('settings.apiOrderBadge', { index: mainApiIds.indexOf(api.id) + 1 }) }}
-                </span>
+        <div v-for="role in apiRoles" :key="role.key" class="api-role-block">
+          <details class="settings-disclosure" :open="role.key === 'main' && role.ids.length === 0">
+            <summary :title="t(role.hint)">
+              <span>{{ t(role.label) }}</span
+              ><span class="settings-summary-value">{{ roleSummary(role) }}</span>
+            </summary>
+            <div class="api-role-list">
+              <div
+                v-for="api in role.pool"
+                :key="api.id"
+                :class="['api-role-row', { active: role.ids.includes(api.id) }]"
+              >
                 <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="mainApiIds.indexOf(api.id) === 0"
-                  @click="moveMainApiSelection(mainApiIds.indexOf(api.id), -1)"
+                  type="button"
+                  class="api-role-toggle"
+                  :aria-pressed="role.ids.includes(api.id)"
+                  @click="role.toggle(api.id)"
                 >
-                  <i class="ti ti-arrow-up"></i>
+                  <span class="api-role-check"><i class="ti ti-check"></i></span>
+                  <span>{{ apiPoolLabel(api, apiPool.indexOf(api)) }}</span>
                 </button>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="mainApiIds.indexOf(api.id) === mainApiIds.length - 1"
-                  @click="moveMainApiSelection(mainApiIds.indexOf(api.id), 1)"
-                >
-                  <i class="ti ti-arrow-down"></i>
-                </button>
-              </template>
+                <template v-if="role.ids.includes(api.id)">
+                  <span class="api-role-order">{{
+                    t('settings.apiOrderBadge', { index: role.ids.indexOf(api.id) + 1 })
+                  }}</span>
+                  <button
+                    class="inline-icon-btn ui-icon-btn"
+                    :title="t('settings.moveUp')"
+                    :disabled="role.ids.indexOf(api.id) === 0"
+                    @click="role.move(role.ids.indexOf(api.id), -1)"
+                  >
+                    <i class="ti ti-arrow-up"></i>
+                  </button>
+                  <button
+                    class="inline-icon-btn ui-icon-btn"
+                    :title="t('settings.moveDown')"
+                    :disabled="role.ids.indexOf(api.id) === role.ids.length - 1"
+                    @click="role.move(role.ids.indexOf(api.id), 1)"
+                  >
+                    <i class="ti ti-arrow-down"></i>
+                  </button>
+                </template>
+              </div>
             </div>
-          </div>
+          </details>
         </div>
-
-        <div class="api-role-block">
-          <div class="api-role-head">
-            <span>{{ t('settings.assistantApiRoleLabel') }}</span>
-            <small>{{ t('settings.assistantApiRoleHint') }}</small>
-          </div>
-          <div class="api-role-list">
-            <div
-              v-for="api in assistantApiOrderedPool"
-              :key="api.id"
-              :class="['api-role-row', { active: assistantApiIds.includes(api.id) }]"
-            >
-              <button class="api-role-toggle" @click="toggleAssistantApiSelection(api.id)">
-                <span class="api-role-check"><i class="ti ti-check"></i></span>
-                <span>{{ apiPoolLabel(api, apiPool.indexOf(api)) }}</span>
-              </button>
-              <template v-if="assistantApiIds.includes(api.id)">
-                <span class="api-role-order">
-                  {{ t('settings.apiOrderBadge', { index: assistantApiIds.indexOf(api.id) + 1 }) }}
-                </span>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="assistantApiIds.indexOf(api.id) === 0"
-                  @click="moveAssistantApiSelection(assistantApiIds.indexOf(api.id), -1)"
-                >
-                  <i class="ti ti-arrow-up"></i>
-                </button>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="assistantApiIds.indexOf(api.id) === assistantApiIds.length - 1"
-                  @click="moveAssistantApiSelection(assistantApiIds.indexOf(api.id), 1)"
-                >
-                  <i class="ti ti-arrow-down"></i>
-                </button>
-              </template>
-            </div>
-          </div>
-        </div>
-
-        <div class="api-role-block">
-          <div class="api-role-head">
-            <span>{{ t('settings.lotteryApiRoleLabel') }}</span>
-            <small>{{ t('settings.lotteryApiRoleHint') }}</small>
-          </div>
-          <div class="api-role-list">
-            <div
-              v-for="api in lotteryApiOrderedPool"
-              :key="api.id"
-              :class="['api-role-row', { active: lotteryApiIds.includes(api.id) }]"
-            >
-              <button class="api-role-toggle" @click="toggleLotteryApiSelection(api.id)">
-                <span class="api-role-check"><i class="ti ti-check"></i></span>
-                <span>{{ apiPoolLabel(api, apiPool.indexOf(api)) }}</span>
-              </button>
-              <template v-if="lotteryApiIds.includes(api.id)">
-                <span class="api-role-order">
-                  {{ t('settings.apiOrderBadge', { index: lotteryApiIds.indexOf(api.id) + 1 }) }}
-                </span>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="lotteryApiIds.indexOf(api.id) === 0"
-                  @click="moveLotteryApiSelection(lotteryApiIds.indexOf(api.id), -1)"
-                >
-                  <i class="ti ti-arrow-up"></i>
-                </button>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="lotteryApiIds.indexOf(api.id) === lotteryApiIds.length - 1"
-                  @click="moveLotteryApiSelection(lotteryApiIds.indexOf(api.id), 1)"
-                >
-                  <i class="ti ti-arrow-down"></i>
-                </button>
-              </template>
-            </div>
-          </div>
-        </div>
-
-        <div class="api-role-block">
-          <div class="api-role-head">
-            <span>{{ t('settings.mapApiRoleLabel') }}</span>
-            <small>{{ t('settings.mapApiRoleHint') }}</small>
-          </div>
-          <div class="api-role-list">
-            <div
-              v-for="api in mapApiOrderedPool"
-              :key="api.id"
-              :class="['api-role-row', { active: mapApiIds.includes(api.id) }]"
-            >
-              <button class="api-role-toggle" @click="toggleMapApiSelection(api.id)">
-                <span class="api-role-check"><i class="ti ti-check"></i></span>
-                <span>{{ apiPoolLabel(api, apiPool.indexOf(api)) }}</span>
-              </button>
-              <template v-if="mapApiIds.includes(api.id)">
-                <span class="api-role-order">
-                  {{ t('settings.apiOrderBadge', { index: mapApiIds.indexOf(api.id) + 1 }) }}
-                </span>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="mapApiIds.indexOf(api.id) === 0"
-                  @click="moveMapApiSelection(mapApiIds.indexOf(api.id), -1)"
-                >
-                  <i class="ti ti-arrow-up"></i>
-                </button>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="mapApiIds.indexOf(api.id) === mapApiIds.length - 1"
-                  @click="moveMapApiSelection(mapApiIds.indexOf(api.id), 1)"
-                >
-                  <i class="ti ti-arrow-down"></i>
-                </button>
-              </template>
-            </div>
-          </div>
-        </div>
-
-        <div class="api-role-block">
-          <div class="api-role-head">
-            <span>{{ t('settings.reviewApiRoleLabel') }}</span>
-            <small>{{ t('settings.reviewApiRoleHint') }}</small>
-          </div>
-          <div class="api-role-list">
-            <div
-              v-for="api in reviewApiOrderedPool"
-              :key="api.id"
-              :class="['api-role-row', { active: reviewApiIds.includes(api.id) }]"
-            >
-              <button class="api-role-toggle" @click="toggleReviewApiSelection(api.id)">
-                <span class="api-role-check"><i class="ti ti-check"></i></span>
-                <span>{{ apiPoolLabel(api, apiPool.indexOf(api)) }}</span>
-              </button>
-              <template v-if="reviewApiIds.includes(api.id)">
-                <span class="api-role-order">
-                  {{ t('settings.apiOrderBadge', { index: reviewApiIds.indexOf(api.id) + 1 }) }}
-                </span>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="reviewApiIds.indexOf(api.id) === 0"
-                  @click="moveReviewApiSelection(reviewApiIds.indexOf(api.id), -1)"
-                >
-                  <i class="ti ti-arrow-up"></i>
-                </button>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="reviewApiIds.indexOf(api.id) === reviewApiIds.length - 1"
-                  @click="moveReviewApiSelection(reviewApiIds.indexOf(api.id), 1)"
-                >
-                  <i class="ti ti-arrow-down"></i>
-                </button>
-              </template>
-            </div>
-          </div>
-        </div>
-
-        <div class="api-role-block">
-          <div class="api-role-head">
-            <span>{{ t('settings.reviseApiRoleLabel') }}</span>
-            <small>{{ t('settings.reviseApiRoleHint') }}</small>
-          </div>
-          <div class="api-role-list">
-            <div
-              v-for="api in reviseApiOrderedPool"
-              :key="api.id"
-              :class="['api-role-row', { active: reviseApiIds.includes(api.id) }]"
-            >
-              <button class="api-role-toggle" @click="toggleReviseApiSelection(api.id)">
-                <span class="api-role-check"><i class="ti ti-check"></i></span>
-                <span>{{ apiPoolLabel(api, apiPool.indexOf(api)) }}</span>
-              </button>
-              <template v-if="reviseApiIds.includes(api.id)">
-                <span class="api-role-order">
-                  {{ t('settings.apiOrderBadge', { index: reviseApiIds.indexOf(api.id) + 1 }) }}
-                </span>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="reviseApiIds.indexOf(api.id) === 0"
-                  @click="moveReviseApiSelection(reviseApiIds.indexOf(api.id), -1)"
-                >
-                  <i class="ti ti-arrow-up"></i>
-                </button>
-                <button
-                  class="inline-icon-btn ui-icon-btn"
-                  :disabled="reviseApiIds.indexOf(api.id) === reviseApiIds.length - 1"
-                  @click="moveReviseApiSelection(reviseApiIds.indexOf(api.id), 1)"
-                >
-                  <i class="ti ti-arrow-down"></i>
-                </button>
-              </template>
-            </div>
-          </div>
-        </div>
-
-        <div class="api-switch-row">
+      </div>
+      <details class="dash-card compact settings-disclosure">
+        <summary>{{ t('settings.group.connection') }}</summary>
+        <div class="api-switch-row" :title="t('settings.apiAutoRetryHint')">
           <span class="api-switch-label">{{ t('settings.apiAutoRetry') }}</span>
           <label class="toggle-switch">
-            <input v-model="apiAutoRetry" type="checkbox" />
+            <input v-model="apiAutoRetry" :aria-label="t('settings.apiAutoRetry')" type="checkbox" />
             <span class="toggle-track"></span>
           </label>
-          <small class="api-switch-hint">{{ t('settings.apiAutoRetryHint') }}</small>
         </div>
 
-        <div class="api-switch-row">
+        <div class="api-switch-row" :title="t('settings.apiFirstTokenTimeoutHint')">
           <span class="api-switch-label">{{ t('settings.apiFirstTokenTimeout') }}</span>
           <label class="toggle-switch">
-            <input v-model="apiFirstTokenTimeout" type="checkbox" />
+            <input v-model="apiFirstTokenTimeout" :aria-label="t('settings.apiFirstTokenTimeout')" type="checkbox" />
             <span class="toggle-track"></span>
           </label>
-          <small class="api-switch-hint">{{ t('settings.apiFirstTokenTimeoutHint') }}</small>
         </div>
 
         <div v-if="apiFirstTokenTimeout" class="api-switch-row">
           <span class="api-switch-label">{{ t('settings.apiFirstTokenTimeoutSeconds') }}</span>
           <input
             v-model.number="apiFirstTokenTimeoutSeconds"
+            :aria-label="t('settings.apiFirstTokenTimeoutSeconds')"
             class="api-first-token-timeout-input"
             type="number"
             :min="FIRST_TOKEN_TIMEOUT_MIN_SECONDS"
@@ -870,26 +848,32 @@
           <small class="api-switch-hint">{{ t('settings.apiFirstTokenTimeoutSecondsUnit') }}</small>
         </div>
 
-        <div class="api-switch-row">
+        <div class="api-switch-row" :title="t('settings.apiCorsRelayHint')">
           <span class="api-switch-label">{{ t('settings.apiCorsRelay') }}</span>
           <label class="toggle-switch">
-            <input v-model="apiCorsRelay" type="checkbox" />
+            <input v-model="apiCorsRelay" :aria-label="t('settings.apiCorsRelay')" type="checkbox" />
             <span class="toggle-track"></span>
           </label>
-          <small class="api-switch-hint">{{ t('settings.apiCorsRelayHint') }}</small>
         </div>
-      </div>
+      </details>
     </div>
 
-    <div v-if="!props.hideWorldbookTab" v-show="currentTab === 'worldbook'" class="api-dashboard">
+    <div
+      v-if="!props.hideWorldbookTab"
+      v-show="currentTab === 'worldbook'"
+      id="settings-worldbook"
+      class="api-dashboard settings-content"
+      role="tabpanel"
+      aria-labelledby="settings-tab-worldbook"
+    >
       <section class="panel-section settings-management-panel">
         <div class="worldbook-workspace-shell compact-worldbook-shell">
-          <article class="worldbook-entry-list-card worldbook-compact-card">
+          <details class="worldbook-entry-list-card worldbook-compact-card settings-disclosure" open>
+            <summary :title="t('contentCenter.worldbook.editableSectionSubtitle')">
+              {{ t('contentCenter.worldbook.editableSectionTitle')
+              }}<span class="settings-summary-value">{{ editableWorldbookEntries.length }}</span>
+            </summary>
             <div class="preset-browser-head">
-              <div>
-                <span class="summary-label">{{ t('contentCenter.worldbook.editableSectionTitle') }}</span>
-                <h5>{{ t('contentCenter.worldbook.editableSectionSubtitle') }}</h5>
-              </div>
               <div class="button-group-wrap preset-import-actions">
                 <button class="primary-btn compact-action-btn" type="button" @click="addEditableEntry">
                   <i class="ti ti-plus"></i>
@@ -914,14 +898,18 @@
               {{ tavernWorldbookImportStatus }}
             </p>
 
-            <p class="workspace-help-text workspace-help-text--compact">
-              {{
+            <input
+              v-model="worldbookSearch"
+              :title="
                 hasSelectedPreset
                   ? t('contentCenter.worldbook.editableHelp')
-                  : t('contentCenter.worldbook.noPresetGuidance')
-              }}
-            </p>
-
+                  : t('contentCenter.worldbook.editableEmpty')
+              "
+              class="worldbook-input"
+              type="search"
+              :placeholder="t('settings.searchWorldbook')"
+              :aria-label="t('settings.searchWorldbook')"
+            />
             <div
               v-if="editableWorldbookEntries.length > 0"
               class="worldbook-entry-list compact-worldbook-list"
@@ -929,6 +917,7 @@
             >
               <article
                 v-for="(entry, index) in editableWorldbookEntries"
+                v-show="matchesWorldbook(entry.name, entry.content)"
                 :key="editableEntryKeys[index]"
                 :class="['worldbook-entry-item', 'compact-worldbook-item', { active: isEditableEntryExpanded(index) }]"
               >
@@ -1070,15 +1059,11 @@
                     </div>
                   </div>
 
-                  <div class="preset-detail-note-card worldbook-editor-note compact-worldbook-note">
-                    <i class="ti ti-edit"></i>
-                    <p>{{ t('contentCenter.worldbook.editorHint') }}</p>
-                  </div>
-
                   <label class="worldbook-field worldbook-field-body compact-field">
                     <span class="summary-label">{{ t('contentCenter.worldbook.bodyLabel') }}</span>
                     <textarea
                       :value="entry.content"
+                      :title="t('contentCenter.worldbook.editorHint')"
                       class="worldbook-textarea compact-worldbook-textarea"
                       rows="8"
                       :placeholder="t('setup.localContentEntries.contentPlaceholder')"
@@ -1095,20 +1080,18 @@
                   : t('contentCenter.worldbook.noPresetGuidance')
               }}
             </div>
-          </article>
+          </details>
         </div>
 
-        <section class="summary-card worldbook-system-section">
-          <div class="preset-browser-head">
-            <div>
-              <span class="summary-label">{{ t('contentCenter.worldbook.systemSectionTitle') }}</span>
-              <h5>{{ t('contentCenter.worldbook.systemSectionSubtitle') }}</h5>
-            </div>
-          </div>
-
+        <details class="summary-card worldbook-system-section settings-disclosure" open>
+          <summary :title="t('contentCenter.worldbook.systemSectionSubtitle')">
+            {{ t('contentCenter.worldbook.systemSectionTitle')
+            }}<span class="settings-summary-value">{{ systemWorldbookEntries.length }}</span>
+          </summary>
           <div v-if="systemWorldbookEntries.length > 0" class="worldbook-entry-list compact-worldbook-list" role="list">
             <article
               v-for="asset in systemWorldbookEntries"
+              v-show="matchesWorldbook(asset.title, assetPreviewText(asset))"
               :key="asset.id"
               :class="['worldbook-entry-item', 'compact-worldbook-item', { active: isSystemAssetExpanded(asset.id) }]"
             >
@@ -1122,7 +1105,7 @@
                         {{ asset.enabled ? t('common.enabled') : t('common.disabled') }}
                       </span>
                       <span class="tag-chip compact-tag">{{ localContentKindLabel(asset.kind) }}</span>
-                      <span class="tag-chip compact-tag">{{ t('contentCenter.worldbook.sourceBuiltin') }}</span>
+                      <span class="tag-chip compact-tag">{{ resolveSystemAssetDisplayRouteLabel(asset) }}</span>
                       <span v-if="isSettingsManagedAsset(asset.id)" class="tag-chip compact-tag settings-managed-chip">
                         {{ t('contentCenter.worldbook.settingsManaged') }}
                       </span>
@@ -1147,52 +1130,53 @@
                 </button>
 
                 <div class="worldbook-editor-head-actions compact-worldbook-actions">
-                  <button
-                    v-if="!isSettingsManagedAsset(asset.id)"
-                    class="ghost-btn compact-toggle-btn compact-system-toggle"
-                    type="button"
-                    @click="toggleAsset(asset.id, !asset.enabled)"
-                  >
-                    {{ asset.enabled ? t('common.disabled') : t('common.enabled') }}
-                  </button>
+                  <label v-if="!isSettingsManagedAsset(asset.id)" class="toggle-switch compact-toggle-switch">
+                    <input
+                      type="checkbox"
+                      :checked="asset.enabled"
+                      :aria-label="t('contentCenter.worldbook.toggleLabel', { title: asset.title })"
+                      @change="toggleAsset(asset.id, !asset.enabled)"
+                    />
+                    <span class="toggle-track"></span>
+                  </label>
                 </div>
               </div>
 
-              <div
-                class="route-segment-control route-segment-control-system"
-                role="group"
-                :aria-label="t('contentCenter.worldbook.routeLabel')"
-              >
-                <button
-                  type="button"
-                  :disabled="isSystemAssetRouteLocked(asset.id)"
-                  :class="['route-segment-btn', { active: resolveSystemAssetDisplayRoute(asset) === 'main' }]"
-                  @click.stop="handleSystemAssetRouteTap(asset, 'main')"
-                >
-                  {{ t('setup.localContentEntries.route.main') }}
-                </button>
-                <button
-                  type="button"
-                  :disabled="isSystemAssetRouteLocked(asset.id)"
-                  :class="[
-                    'route-segment-btn',
-                    { active: resolveSystemAssetDisplayRoute(asset) === 'variable_update' },
-                  ]"
-                  @click.stop="handleSystemAssetRouteTap(asset, 'variable_update')"
-                >
-                  {{ t('setup.localContentEntries.route.variableUpdate') }}
-                </button>
-                <button
-                  type="button"
-                  :disabled="isSystemAssetRouteLocked(asset.id)"
-                  :class="['route-segment-btn', { active: resolveSystemAssetDisplayRoute(asset) === 'shared' }]"
-                  @click.stop="handleSystemAssetRouteTap(asset, 'shared')"
-                >
-                  {{ t('setup.localContentEntries.route.shared') }}
-                </button>
-              </div>
-
               <div v-if="isSystemAssetExpanded(asset.id)" class="compact-worldbook-expand">
+                <div
+                  class="route-segment-control route-segment-control-system"
+                  role="group"
+                  :aria-label="t('contentCenter.worldbook.routeLabel')"
+                >
+                  <button
+                    type="button"
+                    :disabled="isSystemAssetRouteLocked(asset.id)"
+                    :class="['route-segment-btn', { active: resolveSystemAssetDisplayRoute(asset) === 'main' }]"
+                    @click.stop="handleSystemAssetRouteTap(asset, 'main')"
+                  >
+                    {{ t('setup.localContentEntries.route.main') }}
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="isSystemAssetRouteLocked(asset.id)"
+                    :class="[
+                      'route-segment-btn',
+                      { active: resolveSystemAssetDisplayRoute(asset) === 'variable_update' },
+                    ]"
+                    @click.stop="handleSystemAssetRouteTap(asset, 'variable_update')"
+                  >
+                    {{ t('setup.localContentEntries.route.variableUpdate') }}
+                  </button>
+                  <button
+                    type="button"
+                    :disabled="isSystemAssetRouteLocked(asset.id)"
+                    :class="['route-segment-btn', { active: resolveSystemAssetDisplayRoute(asset) === 'shared' }]"
+                    @click.stop="handleSystemAssetRouteTap(asset, 'shared')"
+                  >
+                    {{ t('setup.localContentEntries.route.shared') }}
+                  </button>
+                </div>
+
                 <div class="compact-system-meta-line">
                   <span class="summary-label">{{ t('contentCenter.worldbook.sourceLabel') }}</span>
                   <span class="break-all">{{ asset.sourceName }}</span>
@@ -1200,25 +1184,26 @@
                     {{ t('contentCenter.worldbook.deliveryLabel') }}：{{ resolveSystemAssetDisplayRouteLabel(asset) }}
                   </span>
                 </div>
-                <div class="preset-detail-note-card worldbook-editor-note compact-worldbook-note">
-                  <i class="ti ti-info-circle"></i>
-                  <p v-if="isSystemAssetRouteLocked(asset.id)">
-                    {{ t('contentCenter.worldbook.routeLockedHint') }}
-                  </p>
-                  <p v-else-if="isSettingsManagedAsset(asset.id)">
-                    {{ t('contentCenter.worldbook.settingsManagedHint') }}
-                  </p>
-                  <p v-if="isSystemAssetContentEditable(asset.id)">
-                    {{ t('contentCenter.worldbook.contentEditableHint') }}
-                  </p>
-                  <p v-else>
-                    {{ t('contentCenter.worldbook.readOnlyHint') }}
-                  </p>
-                </div>
                 <label class="worldbook-field worldbook-field-body compact-field">
                   <span class="summary-label">{{ t('contentCenter.worldbook.bodyLabel') }}</span>
                   <textarea
                     class="worldbook-textarea compact-worldbook-textarea"
+                    :title="
+                      [
+                        isSystemAssetRouteLocked(asset.id)
+                          ? t('contentCenter.worldbook.routeLockedHint')
+                          : isSettingsManagedAsset(asset.id)
+                            ? t('contentCenter.worldbook.settingsManagedHint')
+                            : '',
+                        t(
+                          isSystemAssetContentEditable(asset.id)
+                            ? 'contentCenter.worldbook.contentEditableHint'
+                            : 'contentCenter.worldbook.readOnlyHint',
+                        ),
+                      ]
+                        .filter(Boolean)
+                        .join('\n')
+                    "
                     :class="{ 'compact-worldbook-textarea-readonly': !isSystemAssetContentEditable(asset.id) }"
                     :value="resolveSystemAssetContent(asset.id)"
                     rows="8"
@@ -1228,12 +1213,10 @@
                   />
                 </label>
                 <div v-if="isSystemAssetContentEditable(asset.id)" class="compact-system-content-actions">
-                  <span v-if="isSystemAssetContentOverridden(asset.id)" class="summary-label">
-                    {{ t('contentCenter.worldbook.contentOverriddenHint') }}
-                  </span>
                   <button
                     v-if="isSystemAssetContentOverridden(asset.id)"
                     class="ghost-btn compact-toggle-btn"
+                    :title="t('contentCenter.worldbook.contentOverriddenHint')"
                     type="button"
                     @click="resetSystemAssetContent(asset.id)"
                   >
@@ -1244,11 +1227,17 @@
             </article>
           </div>
           <div v-else class="empty-state compact-empty">{{ t('contentCenter.worldbook.empty') }}</div>
-        </section>
+        </details>
       </section>
     </div>
 
-    <div v-show="currentTab === 'archive'" class="api-dashboard">
+    <div
+      v-show="currentTab === 'archive'"
+      id="settings-archive"
+      class="api-dashboard settings-content"
+      role="tabpanel"
+      aria-labelledby="settings-tab-archive"
+    >
       <section class="panel-section settings-management-panel">
         <section class="summary-card archive-overview-card">
           <div class="archive-compact-summary">
@@ -1257,8 +1246,7 @@
               <dd>
                 {{
                   t('contentCenter.archive.currentSnapshotValue', {
-                    messages: currentArchiveMessageCount,
-                    variables: currentArchiveVariableSectionCount,
+                    count: currentArchiveMessageCount,
                   })
                 }}
               </dd>
@@ -1292,9 +1280,75 @@
           </article>
         </div>
 
-        <article class="settings-status-card archive-action-card stage-summary-card">
-          <span class="summary-label">{{ t('contentCenter.archive.stageSummaryTitle') }}</span>
-          <p class="asset-description">{{ t('contentCenter.archive.stageSummaryDescription') }}</p>
+        <input
+          ref="archiveInputRef"
+          class="file-input-hidden"
+          type="file"
+          accept=".json,application/json"
+          @change="handleArchiveFileChange"
+        />
+
+        <div v-if="standaloneArchives.length > 0" class="asset-grid archive-grid">
+          <article v-for="archive in standaloneArchives" :key="archive.id" class="asset-card archive-card">
+            <div class="asset-card-head">
+              <div class="asset-title-wrap">
+                <span class="asset-title">{{ archive.presetName }}</span>
+                <span v-if="archive.kind === 'auto'" class="tag-chip auto-archive-chip">{{
+                  t('contentCenter.archive.autoArchiveBadge')
+                }}</span>
+                <span class="tag-chip">{{
+                  t('contentCenter.archive.messagesCount', { count: archive.messageCount })
+                }}</span>
+              </div>
+              <span class="source-badge builtin"
+                >{{
+                  archive.kind === 'auto'
+                    ? t('contentCenter.archive.autoArchiveUpdatedAt')
+                    : t('contentCenter.archive.createdAt')
+                }}：{{ archive.createdAt }}</span
+              >
+            </div>
+            <details class="settings-disclosure archive-detail">
+              <summary>
+                <span class="archive-summary-text">{{ archive.summary }}</span>
+              </summary>
+              <p>{{ archive.summary }}</p>
+              <span class="asset-meta archive-id"
+                >{{ t('contentCenter.archive.archiveIdLabel') }}：{{ archive.id }}</span
+              >
+            </details>
+            <div class="button-group-wrap">
+              <button
+                class="primary-btn"
+                :disabled="isRestoringArchiveId === archive.id"
+                @click="handleRestoreStandaloneArchive(archive.id)"
+              >
+                <i :class="isRestoringArchiveId === archive.id ? 'ti ti-loader-2 ti-spin' : 'ti ti-rotate'"></i>
+                {{ t('contentCenter.archive.restoreButton') }}
+              </button>
+              <button class="ghost-btn" @click="handleDownloadStandaloneArchive(archive.id)">
+                <i class="ti ti-file-download"></i>
+                {{ t('contentCenter.archive.exportSavedButton') }}
+              </button>
+              <button class="ghost-btn danger-btn" @click="handleDeleteStandaloneArchive(archive.id)">
+                <i class="ti ti-trash"></i>
+                {{ t('contentCenter.archive.deleteButton') }}
+              </button>
+            </div>
+          </article>
+        </div>
+        <div v-else class="empty-state">{{ t('contentCenter.archive.emptyStandalone') }}</div>
+
+        <details class="settings-status-card stage-summary-card settings-disclosure">
+          <summary :title="t('contentCenter.archive.stageSummaryDescription')">
+            {{ t('contentCenter.archive.stageSummaryTitle')
+            }}<span class="settings-summary-value">{{
+              t('contentCenter.archive.stageSummaryPendingValue', {
+                pending: stageSummaryProgress.pendingCount,
+                archived: stageSummaryProgress.archivedCount,
+              })
+            }}</span>
+          </summary>
 
           <label class="worldbook-field compact-field">
             <span class="summary-label">{{ t('contentCenter.archive.stageSummaryThresholdLabel') }}</span>
@@ -1330,63 +1384,7 @@
               readonly
             />
           </label>
-        </article>
-
-        <input
-          ref="archiveInputRef"
-          class="file-input-hidden"
-          type="file"
-          accept=".json,application/json"
-          @change="handleArchiveFileChange"
-        />
-
-        <div v-if="standaloneArchives.length > 0" class="asset-grid archive-grid">
-          <article v-for="archive in standaloneArchives" :key="archive.id" class="asset-card archive-card">
-            <div class="asset-card-head">
-              <div class="asset-title-wrap">
-                <span class="asset-title">{{ archive.presetName }}</span>
-                <span v-if="archive.kind === 'auto'" class="tag-chip auto-archive-chip">{{
-                  t('contentCenter.archive.autoArchiveBadge')
-                }}</span>
-                <span class="tag-chip">{{
-                  t('contentCenter.archive.messagesCount', { count: archive.messageCount })
-                }}</span>
-              </div>
-              <span class="source-badge builtin"
-                >{{
-                  archive.kind === 'auto'
-                    ? t('contentCenter.archive.autoArchiveUpdatedAt')
-                    : t('contentCenter.archive.createdAt')
-                }}：{{ archive.createdAt }}</span
-              >
-            </div>
-            <p class="asset-description">{{ archive.summary }}</p>
-            <div class="archive-meta-grid">
-              <span class="asset-meta archive-id"
-                >{{ t('contentCenter.archive.archiveIdLabel') }}：{{ archive.id }}</span
-              >
-            </div>
-            <div class="button-group-wrap">
-              <button
-                class="primary-btn"
-                :disabled="isRestoringArchiveId === archive.id"
-                @click="handleRestoreStandaloneArchive(archive.id)"
-              >
-                <i :class="isRestoringArchiveId === archive.id ? 'ti ti-loader-2 ti-spin' : 'ti ti-rotate'"></i>
-                {{ t('contentCenter.archive.restoreButton') }}
-              </button>
-              <button class="ghost-btn" @click="handleDownloadStandaloneArchive(archive.id)">
-                <i class="ti ti-file-download"></i>
-                {{ t('contentCenter.archive.exportSavedButton') }}
-              </button>
-              <button class="ghost-btn danger-btn" @click="handleDeleteStandaloneArchive(archive.id)">
-                <i class="ti ti-trash"></i>
-                {{ t('contentCenter.archive.deleteButton') }}
-              </button>
-            </div>
-          </article>
-        </div>
-        <div v-else class="empty-state">{{ t('contentCenter.archive.emptyStandalone') }}</div>
+        </details>
 
         <div
           v-if="archiveStatusMessage"
@@ -1443,12 +1441,33 @@ import { useStatDataStore } from '../../stores/statData';
 import { useStatDataActions } from '../../stores/statDataActions';
 import { useSetupStore } from '../../stores/setup';
 import DeclarationModal from './DeclarationModal.vue';
+import SettingsHelp from '../common/SettingsHelp.vue';
+import { playNotificationSoundStandalone } from '../../utils/notificationSound';
+import '../../styles/settings-controls.css';
 import ImageGenerationSettingsCard from './ImageGenerationSettingsCard.vue';
 import { useStandaloneArchiveManager } from '../../composables/useStandaloneArchiveManager';
 import { parseStandaloneTavernWorldbookDocument } from '../../utils/standaloneWorldbookImport';
 import { STAGE_SUMMARY_THRESHOLD_OPTIONS } from '../../utils/stageSummaryThreshold';
 
 const currentTab = ref<'ui' | 'features' | 'textToImage' | 'api' | 'worldbook' | 'archive'>('ui');
+const apiListExpanded = ref(false);
+function onTabKeydown(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  const tabs = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const index = tabs.indexOf(event.target as HTMLButtonElement);
+  if (index < 0) return;
+  event.preventDefault();
+  const target =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? tabs.length - 1
+        : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  tabs[target]?.click();
+  tabs[target]?.focus();
+  tabs[target]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
 const showDeclaration = ref(false);
 const { t } = useI18n();
 
@@ -1531,6 +1550,10 @@ const {
   markApiSaved,
 } = useAssistantApiEditor(apiPool);
 
+for (const api of apiPool.value) {
+  api.collapsed = api.saved && Boolean(api.apiurl.trim() && api.model.trim());
+}
+
 const statDataStore = useStatDataStore();
 const statDataActions = useStatDataActions();
 const { data } = storeToRefs(statDataStore);
@@ -1545,7 +1568,6 @@ const {
   archiveInputRef,
   standaloneArchives,
   currentArchiveMessageCount,
-  currentArchiveVariableSectionCount,
   isArchivingStageSummary,
   stageSummaryProgress,
   refreshStandaloneArchiveList,
@@ -1560,6 +1582,35 @@ const {
 } = useStandaloneArchiveManager();
 
 const stageSummaryThresholdOptions = STAGE_SUMMARY_THRESHOLD_OPTIONS;
+
+const worldbookSearch = ref('');
+function matchesWorldbook(title: string, content: string) {
+  return `${title} ${content}`.toLocaleLowerCase().includes(worldbookSearch.value.trim().toLocaleLowerCase());
+}
+const snapshotTrimSummary = computed(
+  () =>
+    [
+      snapshotTrim.value.sendPlayerSkills && t('settings.snapshotTrim.sendPlayerSkills'),
+      snapshotTrim.value.sendPlayerItems && t('settings.snapshotTrim.sendPlayerItems'),
+      snapshotTrim.value.trimNpc && t('settings.snapshotTrim.trimNpc'),
+    ]
+      .filter(Boolean)
+      .join(' · ') || t('common.disabled'),
+);
+function apiSite(url: string) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
+const savedApiSignatures = ref(new Map(apiPool.value.filter(api => api.saved).map(api => [api.id, apiSignature(api)])));
+function apiSignature(api: { source: string; apiurl: string; key: string; model: string }) {
+  return JSON.stringify([api.source, api.apiurl, api.key, api.model]);
+}
+function apiIsDirty(api: (typeof apiPool.value)[number]) {
+  return savedApiSignatures.value.get(api.id) !== apiSignature(api);
+}
 
 // 设置面板被 KeepAlive 缓存着，切回「存档管理」时得重新读一次本地存档与待归档条数，
 // 否则会拿开局时算出来的旧数字。
@@ -1790,10 +1841,7 @@ function isSystemAssetContentEditable(assetId: string): boolean {
 }
 
 function isSystemAssetContentOverridden(assetId: string): boolean {
-  return Object.prototype.hasOwnProperty.call(
-    standaloneLocalContent.value.builtinAssetContentOverrides,
-    assetId,
-  );
+  return Object.prototype.hasOwnProperty.call(standaloneLocalContent.value.builtinAssetContentOverrides, assetId);
 }
 
 function handleSystemAssetContentInput(assetId: string, event: Event) {
@@ -2157,6 +2205,7 @@ watch(
 );
 
 function handleAddApi() {
+  apiListExpanded.value = true;
   addApi();
 }
 
@@ -2285,6 +2334,74 @@ const mapApiOrderedPool = computed(() => orderApisBySelection(apiPool.value, map
 const reviewApiOrderedPool = computed(() => orderApisBySelection(apiPool.value, reviewApiIds.value));
 const reviseApiOrderedPool = computed(() => orderApisBySelection(apiPool.value, reviseApiIds.value));
 
+const apiRoles = computed(() => [
+  {
+    key: 'main',
+    label: 'settings.mainApiRoleLabel',
+    hint: 'settings.mainApiRoleHint',
+    ids: mainApiIds.value,
+    pool: mainApiOrderedPool.value,
+    toggle: toggleMainApiSelection,
+    move: moveMainApiSelection,
+  },
+  {
+    key: 'assistant',
+    label: 'settings.assistantApiRoleLabel',
+    hint: 'settings.assistantApiRoleHint',
+    ids: assistantApiIds.value,
+    pool: assistantApiOrderedPool.value,
+    toggle: toggleAssistantApiSelection,
+    move: moveAssistantApiSelection,
+  },
+  {
+    key: 'lottery',
+    label: 'settings.lotteryApiRoleLabel',
+    hint: 'settings.lotteryApiRoleHint',
+    ids: lotteryApiIds.value,
+    pool: lotteryApiOrderedPool.value,
+    toggle: toggleLotteryApiSelection,
+    move: moveLotteryApiSelection,
+  },
+  {
+    key: 'map',
+    label: 'settings.mapApiRoleLabel',
+    hint: 'settings.mapApiRoleHint',
+    ids: mapApiIds.value,
+    pool: mapApiOrderedPool.value,
+    toggle: toggleMapApiSelection,
+    move: moveMapApiSelection,
+  },
+  {
+    key: 'review',
+    label: 'settings.reviewApiRoleLabel',
+    hint: 'settings.reviewApiRoleHint',
+    ids: reviewApiIds.value,
+    pool: reviewApiOrderedPool.value,
+    toggle: toggleReviewApiSelection,
+    move: moveReviewApiSelection,
+  },
+  {
+    key: 'revise',
+    label: 'settings.reviseApiRoleLabel',
+    hint: 'settings.reviseApiRoleHint',
+    ids: reviseApiIds.value,
+    pool: reviseApiOrderedPool.value,
+    toggle: toggleReviseApiSelection,
+    move: moveReviseApiSelection,
+  },
+]);
+function roleSummary(role: (typeof apiRoles.value)[number]) {
+  return (
+    role.ids
+      .map(id => {
+        const api = apiPool.value.find(item => item.id === id);
+        return api ? apiPoolLabel(api, apiPool.value.indexOf(api)) : '';
+      })
+      .filter(Boolean)
+      .join(' → ') || t(role.key === 'main' || role.key === 'assistant' ? 'settings.unassigned' : 'settings.useMainApi')
+  );
+}
+
 /** 主 API / 辅助 API 都按顺序尝试，所以要能调先后 */
 function moveSelectedId(ids: string[], index: number, offset: number): string[] | null {
   const target = index + offset;
@@ -2392,6 +2509,7 @@ function saveApiCard(index: number) {
     return;
   }
 
+  savedApiSignatures.value = new Map(apiPool.value.filter(api => api.saved).map(api => [api.id, apiSignature(api)]));
   const message = t('settings.assistantApiSaved');
   saveResult.value = { success: true, message };
   notify.success(message);
@@ -2402,7 +2520,10 @@ function handleUrlInput() {
   const url = imageUrlInput.value.trim();
 
   if (!url) {
-    backgroundImage.value.imageUrl = '';
+    if (!settingsStore.setBackgroundImageUrl('')) {
+      notify.error(t('settings.backgroundSaveFailed'));
+      return;
+    }
     notify.info(t('settings.imageCleared'));
     return;
   }
@@ -2424,7 +2545,10 @@ function handleUrlInput() {
   // 尝试加载图片验证
   const testImg = new Image();
   testImg.onload = () => {
-    backgroundImage.value.imageUrl = url;
+    if (!settingsStore.setBackgroundImageUrl(url)) {
+      notify.error(t('settings.backgroundSaveFailed'));
+      return;
+    }
     notify.success(t('settings.imageSet'));
   };
   testImg.onerror = () => {
@@ -2438,6 +2562,7 @@ async function handleImageUpload(event: Event) {
   const file = input.files?.[0];
 
   if (!file) return;
+  input.value = '';
 
   const supportedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
 
@@ -2454,7 +2579,10 @@ async function handleImageUpload(event: Event) {
   const reader = new FileReader();
   reader.onload = e => {
     const result = e.target?.result as string;
-    backgroundImage.value.imageUrl = result;
+    if (!settingsStore.setBackgroundImageUrl(result)) {
+      notify.error(t('settings.backgroundSaveFailed'));
+      return;
+    }
     notify.success(t('settings.imageUploaded'));
     input.value = '';
   };
@@ -2465,7 +2593,10 @@ async function handleImageUpload(event: Event) {
 }
 
 function removeBackgroundImage() {
-  backgroundImage.value.imageUrl = '';
+  if (!settingsStore.setBackgroundImageUrl('')) {
+    notify.error(t('settings.backgroundSaveFailed'));
+    return;
+  }
   imageUrlInput.value = '';
   notify.info(t('settings.imageRemoved'));
 }
@@ -2488,7 +2619,10 @@ function removeBackgroundImage() {
   margin-bottom: 14px;
   border-bottom: 2px solid var(--card-border);
   align-items: center;
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg-card-solid);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -2545,7 +2679,7 @@ function removeBackgroundImage() {
   justify-content: center;
   background: var(--glass-bg) !important;
   border: 1px solid var(--card-border) !important;
-  color: hsl(260, 55%, 65%) !important;
+  color: var(--ui-accent) !important;
   font-size: calc(14px * var(--ui-font-scale)) !important;
   transition: all var(--transition-normal) var(--ease-out-expo) !important;
   flex-shrink: 0;
@@ -2558,15 +2692,8 @@ function removeBackgroundImage() {
 }
 
 .declaration-tab-btn:hover {
-  background: rgba(120, 80, 200, 0.15) !important;
-  border-color: rgba(120, 80, 200, 0.35) !important;
-  color: hsl(260, 65%, 75%) !important;
-  box-shadow: 0 0 12px rgba(120, 80, 200, 0.2);
-  transform: translateY(-1px) rotate(5deg);
-}
-
-.declaration-tab-btn:active {
-  transform: translateY(0) scale(0.95) !important;
+  background: var(--ui-accent-soft) !important;
+  border-color: var(--ui-accent) !important;
 }
 
 /* ===== 界面设置 ===== */
@@ -2993,83 +3120,10 @@ function removeBackgroundImage() {
 }
 
 /* ===== Segmented Control（三段式） ===== */
-.seg-control {
-  position: relative;
-  display: inline-flex;
-  background: var(--control-border);
-  border-radius: 22px;
-  padding: 2px;
-  flex-shrink: 0;
-  height: 26px;
-}
-
-.seg-control input[type='radio'] {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.seg-control label {
-  position: relative;
-  z-index: 1;
-  padding: 2px 10px;
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 500;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color 0.3s ease;
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.seg-control input[type='radio']:checked + label {
-  color: white;
-  font-weight: 600;
-}
-
-.seg-indicator {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  background: var(--accent-primary);
-  border-radius: var(--ui-radius-lg);
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 1px 4px rgba(var(--accent-primary-rgb), 0.3);
-}
 
 /* 三段式控件 */
-.seg-control:has(input[type='radio']:nth-of-type(3)) .seg-indicator {
-  width: calc(33.333% - 1.33px);
-}
-
-.seg-control:has(input[type='radio']:nth-of-type(3)) input[type='radio']:nth-of-type(1):checked ~ .seg-indicator {
-  transform: translateX(0);
-}
-
-.seg-control:has(input[type='radio']:nth-of-type(3)) input[type='radio']:nth-of-type(2):checked ~ .seg-indicator {
-  transform: translateX(100%);
-}
-
-.seg-control:has(input[type='radio']:nth-of-type(3)) input[type='radio']:nth-of-type(3):checked ~ .seg-indicator {
-  transform: translateX(200%);
-}
 
 /* 二段式控件 */
-.seg-control:not(:has(input[type='radio']:nth-of-type(3))) .seg-indicator {
-  width: calc(50% - 2px);
-}
-
-.seg-control:not(:has(input[type='radio']:nth-of-type(3))) input[type='radio']:nth-of-type(1):checked ~ .seg-indicator {
-  transform: translateX(0);
-}
-
-.seg-control:not(:has(input[type='radio']:nth-of-type(3))) input[type='radio']:nth-of-type(2):checked ~ .seg-indicator {
-  transform: translateX(100%);
-}
 
 .inline-toggle-group {
   margin-left: auto;
@@ -3274,17 +3328,12 @@ function removeBackgroundImage() {
 
 .dash-card {
   background: var(--card-bg-strong);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+
   border: 1px solid var(--card-border);
   border-radius: var(--ui-radius-md);
   padding: 12px;
-  box-shadow: var(--shadow-glass);
+  box-shadow: none;
   transition: all var(--transition-fast) ease;
-}
-
-.dash-card:hover {
-  box-shadow: var(--shadow-sm);
 }
 
 .dash-card.compact {
@@ -3863,10 +3912,7 @@ function removeBackgroundImage() {
 .settings-management-panel .primary-btn,
 .settings-management-panel .ghost-btn {
   border: 1px solid rgba(var(--accent-primary-rgb), 0.14);
-  background: color-mix(in srgb, var(--card-bg-strong) 76%, transparent);
   color: var(--text-secondary);
-  border-radius: var(--ui-radius-sm);
-  padding: 10px 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3883,18 +3929,15 @@ function removeBackgroundImage() {
 .settings-management-panel .primary-btn:hover:not(:disabled) {
   color: var(--accent-primary);
   border-color: rgba(var(--accent-primary-rgb), 0.3);
-  background: rgba(var(--accent-primary-rgb), 0.1);
 }
 
 .settings-management-panel .primary-btn {
   color: #fff;
-  background: linear-gradient(135deg, rgba(var(--accent-primary-rgb), 0.92), rgba(var(--accent-secondary-rgb), 0.9));
   border-color: transparent;
 }
 
 .settings-management-panel .primary-btn:hover:not(:disabled) {
   color: #fff;
-  transform: translateY(-1px);
 }
 
 .settings-management-panel .ghost-btn:disabled,
@@ -3910,7 +3953,6 @@ function removeBackgroundImage() {
 
 .settings-management-panel .danger-btn:hover:not(:disabled) {
   border-color: rgba(var(--accent-danger-rgb), 0.34);
-  background: rgba(var(--accent-danger-rgb), 0.08);
   color: var(--accent-danger);
 }
 
@@ -4131,8 +4173,6 @@ function removeBackgroundImage() {
 .settings-management-panel .worldbook-entry-item.active {
   border-color: rgba(var(--accent-primary-rgb), 0.28);
   background: color-mix(in srgb, var(--accent-primary) 9%, var(--card-bg-strong));
-  box-shadow: 0 10px 20px rgba(var(--accent-primary-rgb), 0.09);
-  transform: translateY(-1px);
 }
 
 .settings-management-panel .compact-worldbook-item {
@@ -4289,64 +4329,6 @@ function removeBackgroundImage() {
 }
 
 .settings-management-panel .icon-only-btn {
-  padding: 0;
-}
-
-.settings-management-panel .toggle-switch {
-  position: relative;
-  display: inline-flex;
-  width: 44px;
-  height: 24px;
-  flex-shrink: 0;
-}
-
-.settings-management-panel .compact-toggle-switch {
-  width: 40px;
-  height: 22px;
-}
-
-.settings-management-panel .toggle-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.settings-management-panel .toggle-track {
-  position: absolute;
-  inset: 0;
-  border-radius: 999px;
-  background: rgba(var(--accent-primary-rgb), 0.16);
-  transition: background var(--motion-fast);
-}
-
-.settings-management-panel .toggle-track::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.2);
-  transition: transform var(--motion-fast);
-}
-
-.settings-management-panel .compact-toggle-switch .toggle-track::after {
-  top: 2px;
-  left: 2px;
-}
-
-.settings-management-panel .toggle-switch input:checked + .toggle-track {
-  background: rgba(var(--accent-primary-rgb), 0.42);
-}
-
-.settings-management-panel .toggle-switch input:checked + .toggle-track::after {
-  transform: translateX(20px);
-}
-
-.settings-management-panel .compact-toggle-switch input:checked + .toggle-track::after {
-  transform: translateX(18px);
 }
 
 .settings-management-panel .worldbook-editor-grid {
@@ -4433,62 +4415,6 @@ function removeBackgroundImage() {
   border-top: 1px solid rgba(var(--accent-primary-rgb), 0.09);
 }
 
-.settings-management-panel .route-segment-control {
-  display: inline-grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 3px;
-  border-radius: var(--ui-radius-md);
-  background: rgba(var(--accent-primary-rgb), 0.055);
-  border: 1px solid rgba(var(--accent-primary-rgb), 0.1);
-}
-
-.settings-management-panel .route-segment-control-system {
-  width: 100%;
-  margin-top: -2px;
-  margin-bottom: 2px;
-}
-
-.settings-management-panel .route-segment-btn {
-  min-height: 32px;
-  padding: 6px 8px;
-  border: none;
-  border-radius: var(--ui-radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background var(--motion-fast),
-    color var(--motion-fast),
-    box-shadow var(--motion-fast),
-    transform var(--motion-fast);
-}
-
-.settings-management-panel .route-segment-btn:hover {
-  color: var(--text-primary);
-  background: rgba(var(--accent-primary-rgb), 0.08);
-}
-
-.settings-management-panel .route-segment-btn.active {
-  background: linear-gradient(135deg, rgba(var(--accent-primary-rgb), 0.92), rgba(var(--accent-secondary-rgb), 0.78));
-  color: white;
-  box-shadow: 0 8px 18px rgba(var(--accent-primary-rgb), 0.2);
-}
-
-.settings-management-panel .route-segment-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.settings-management-panel .route-segment-btn:disabled:hover {
-  color: var(--text-secondary);
-  background: transparent;
-  box-shadow: none;
-}
-
 .settings-management-panel .compact-system-toggle {
   min-height: 32px;
   padding: 6px 10px;
@@ -4506,8 +4432,6 @@ function removeBackgroundImage() {
 }
 
 .settings-management-panel .compact-action-btn {
-  min-height: 36px;
-  padding: 7px 11px;
 }
 
 .settings-management-panel .worldbook-system-section {
@@ -4595,10 +4519,6 @@ function removeBackgroundImage() {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
-  }
-
-  .settings-management-panel .route-segment-control {
-    width: 100%;
   }
 }
 

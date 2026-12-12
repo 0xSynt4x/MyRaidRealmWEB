@@ -2,6 +2,8 @@ import { badgeTests } from './badge-tests';
 import { diceGameTurnIsolationTests } from './dice-game-turn-isolation-tests';
 import { novelAiImageTests } from './novel-ai-image-tests';
 import { nanoBananaImageTests } from './nano-banana-image-tests';
+import { imageGenerationSettingsTests } from './image-generation-settings-tests';
+import { settingsPresentationTests } from './settings-presentation-tests';
 import assert from 'node:assert/strict';
 import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
@@ -6747,6 +6749,8 @@ async function run(): Promise<void> {
     ...diceGameTurnIsolationTests,
     ...novelAiImageTests,
     ...nanoBananaImageTests,
+    ...imageGenerationSettingsTests,
+    ...settingsPresentationTests,
     ['changelog visibility tracks player notes, not app version', testChangelogVisibilityTracksNotesNotAppVersion],
     ['passes through plain text', testPassesThroughPlainText],
     ['standalone message formatting supports rich text', testStandaloneMessageFormattingSupportsRichText],

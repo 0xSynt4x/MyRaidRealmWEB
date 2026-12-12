@@ -1,5 +1,9 @@
 <template>
   <div class="novelai-section">
+    <h4 class="comfy-divider">
+      {{ t('settings.group.connection') }}
+      <SettingsHelp :text="[t('settings.novelai.testHint'), t('settings.novelai.manualHint')].join('\n\n')" />
+    </h4>
     <!-- 地址与 Key -->
     <div class="setting-row">
       <span class="row-label">{{ t('settings.novelai.baseUrl') }}</span>
@@ -36,13 +40,6 @@
       <span>{{ connectionMessage }}</span>
     </p>
 
-    <p class="comfy-hint">
-      <i class="ti ti-info-circle"></i>
-      <span>{{ t('settings.novelai.testHint') }}</span>
-    </p>
-
-    <div class="comfy-divider">{{ t('settings.novelai.modelSection') }}</div>
-
     <div class="setting-row">
       <span class="row-label">{{ t('settings.novelai.model') }}</span>
       <select v-model="modelSelectValue" class="comfy-select">
@@ -76,137 +73,203 @@
       <span>{{ modelMessage }}</span>
     </p>
 
-    <p class="comfy-hint">
-      <i class="ti ti-info-circle"></i>
-      <span>{{ t('settings.novelai.manualHint') }}</span>
-    </p>
-
-    <div class="setting-row stacked">
+    <h4 class="comfy-divider">
+      {{ t('settings.novelai.generationSection') }}
+      <SettingsHelp
+        :id="`${fieldId}-size-hint`"
+        :text="
+          [
+            t('settings.novelai.size') + '：' + t(`settings.novelai.sizeHint.${novelAiChannel}`),
+            t('settings.novelai.steps') + '：' + t('settings.novelai.stepsHint'),
+            t('settings.novelai.scale') + '：' + t('settings.novelai.scaleHint'),
+          ].join('\n\n')
+        "
+      />
+    </h4>
+    <div class="setting-row">
       <span class="row-label">{{ t('settings.novelai.size') }}</span>
       <div class="size-options">
         <label v-for="option in novelAiSizeOptions" :key="option.id" class="size-option">
           <input v-model="novelAi.sizeId" type="radio" :value="option.id" />
           <span>{{ option.width }}×{{ option.height }}</span>
         </label>
+        <label class="size-option">
+          <input v-model="novelAi.sizeId" type="radio" value="custom" />
+          <span>{{ t('settings.novelai.customSize') }}</span>
+        </label>
       </div>
     </div>
 
-    <div class="comfy-divider">{{ t('settings.novelai.generationSection') }}</div>
+    <template v-if="novelAi.sizeId === 'custom'">
+      <div class="settings-parameter-grid">
+        <div class="setting-row">
+          <label class="row-label" :for="`${fieldId}-width`">{{ t('settings.novelai.width') }}</label>
+          <input
+            :id="`${fieldId}-width`"
+            v-model.number="novelAi.customWidth"
+            class="number-input size-input"
+            type="number"
+            :min="novelAiChannel === 'official' ? 64 : 1"
+            :step="novelAiChannel === 'official' ? 64 : 1"
+            required
+            :aria-invalid="showSizeError || undefined"
+            :aria-describedby="`${fieldId}-size-hint${showSizeError ? ` ${fieldId}-size-error` : ''}`"
+            @blur="sizeTouched = true"
+          />
+        </div>
+        <div class="setting-row">
+          <label class="row-label" :for="`${fieldId}-height`">{{ t('settings.novelai.height') }}</label>
+          <input
+            :id="`${fieldId}-height`"
+            v-model.number="novelAi.customHeight"
+            class="number-input size-input"
+            type="number"
+            :min="novelAiChannel === 'official' ? 64 : 1"
+            :step="novelAiChannel === 'official' ? 64 : 1"
+            required
+            :aria-invalid="showSizeError || undefined"
+            :aria-describedby="`${fieldId}-size-hint${showSizeError ? ` ${fieldId}-size-error` : ''}`"
+            @blur="sizeTouched = true"
+          />
+        </div>
+      </div>
+      <p v-if="showSizeError" :id="`${fieldId}-size-error`" class="comfy-status comfy-status--error" role="alert">
+        {{ t(`settings.novelai.sizeError.${novelAiChannel}`) }}
+      </p>
+    </template>
 
-    <div class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.steps') }}</span>
-      <input v-model.number="novelAi.steps" class="number-input" type="number" min="1" max="50" step="1" />
-      <span class="row-value status">{{ t('settings.novelai.stepsHint') }}</span>
+    <div class="settings-parameter-grid">
+      <div class="setting-row">
+        <span class="row-label">{{ t('settings.novelai.steps') }}</span>
+        <input v-model.number="novelAi.steps" class="number-input" type="number" min="1" max="50" step="1" />
+      </div>
+
+      <div class="setting-row">
+        <span class="row-label">{{ t('settings.novelai.scale') }}</span>
+        <input v-model.number="novelAi.scale" class="number-input" type="number" min="0" max="20" step="0.5" />
+      </div>
     </div>
 
-    <div class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.scale') }}</span>
-      <input v-model.number="novelAi.scale" class="number-input" type="number" min="0" max="20" step="0.5" />
-      <span class="row-value status">{{ t('settings.novelai.scaleHint') }}</span>
-    </div>
-
-    <div class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.sampler') }}</span>
-      <select v-model="samplerSelectValue" class="comfy-select">
-        <optgroup
-          v-for="group in samplerGroups"
-          :key="group.id"
-          :label="t(`settings.novelai.optionGroup.${group.id}`)"
-        >
-          <option v-for="option in group.options" :key="option" :value="option">{{ option }}</option>
-        </optgroup>
-        <option :value="CUSTOM_OPTION_VALUE">{{ t('settings.novelai.customOption') }}</option>
-      </select>
-    </div>
-
-    <div v-if="isCustomSampler" class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.customValue') }}</span>
-      <input
-        v-model="novelAi.sampler"
-        class="text-input"
-        type="text"
-        spellcheck="false"
-        :placeholder="DEFAULT_NOVELAI_SAMPLER"
-      />
-    </div>
-
-    <div class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.noiseSchedule') }}</span>
-      <select v-model="noiseScheduleSelectValue" class="comfy-select">
-        <optgroup
-          v-for="group in noiseScheduleGroups"
-          :key="group.id"
-          :label="t(`settings.novelai.optionGroup.${group.id}`)"
-        >
-          <option v-for="option in group.options" :key="option" :value="option">{{ option }}</option>
-        </optgroup>
-        <option :value="CUSTOM_OPTION_VALUE">{{ t('settings.novelai.customOption') }}</option>
-      </select>
-    </div>
-
-    <div v-if="isCustomNoiseSchedule" class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.customValue') }}</span>
-      <input
-        v-model="novelAi.noiseSchedule"
-        class="text-input"
-        type="text"
-        spellcheck="false"
-        :placeholder="DEFAULT_NOVELAI_NOISE_SCHEDULE"
-      />
-    </div>
-
-    <p class="comfy-hint">
-      <i class="ti ti-info-circle"></i>
-      <span>{{ t('settings.novelai.samplerHint') }}</span>
-    </p>
-
-    <div class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.ucPreset') }}</span>
-      <select v-model.number="novelAi.ucPreset" class="comfy-select">
-        <option v-for="value in NOVELAI_UC_PRESET_VALUES" :key="value" :value="value">
-          {{ t(`settings.novelai.ucPreset.${UC_PRESET_KEYS[value]}`) }}
-        </option>
-      </select>
-    </div>
-
-    <div class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.qualityToggle') }}</span>
-      <label class="toggle-switch">
-        <input v-model="novelAi.qualityToggle" type="checkbox" />
-        <span class="toggle-track"></span>
-      </label>
-    </div>
-
-    <div class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.advanced') }}</span>
-      <button class="chip" @click="advancedExpanded = !advancedExpanded">
-        <i class="ti" :class="advancedExpanded ? 'ti-chevron-up' : 'ti-chevron-down'"></i>
-        {{ advancedExpanded ? t('settings.novelai.collapse') : t('settings.novelai.expand') }}
-      </button>
-    </div>
-
-    <div v-if="advancedExpanded" class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.cfgRescale') }}</span>
-      <input v-model.number="novelAi.cfgRescale" class="number-input" type="number" min="0" max="1" step="0.05" />
-      <span class="row-value status">{{ t('settings.novelai.cfgRescaleHint') }}</span>
-    </div>
-
-    <div class="comfy-divider">{{ t('settings.novelai.promptSection') }}</div>
-
-    <div class="setting-row">
-      <span class="row-label">{{ t('settings.novelai.stylePreset') }}</span>
-        <select v-model="novelAi.stylePresetId" class="comfy-select" @change="handleStylePresetChange">
-          <option :value="NO_STYLE_PRESET_ID">{{ t('settings.comfyui.stylePreset.none') }}</option>
-          <optgroup v-for="group in stylePresetGroups" :key="group.id" :label="t(group.labelKey)">
-            <option v-for="preset in group.presets" :key="preset.id" :value="preset.id">{{ t(preset.labelKey) }}</option>
+    <details class="settings-disclosure">
+      <summary>{{ t('settings.novelai.advanced') }}</summary>
+      <div class="setting-row">
+        <span class="row-label">{{ t('settings.novelai.sampler') }}</span>
+        <select v-model="samplerSelectValue" class="comfy-select" :title="t('settings.novelai.samplerHint')">
+          <optgroup
+            v-for="group in samplerGroups"
+            :key="group.id"
+            :label="t(`settings.novelai.optionGroup.${group.id}`)"
+          >
+            <option v-for="option in group.options" :key="option" :value="option">{{ option }}</option>
           </optgroup>
-          <option :value="CUSTOM_STYLE_PRESET_ID">{{ t('settings.comfyui.stylePreset.custom') }}</option>
+          <option :value="CUSTOM_OPTION_VALUE">{{ t('settings.novelai.customOption') }}</option>
         </select>
+      </div>
+
+      <div v-if="isCustomSampler" class="setting-row">
+        <span class="row-label">{{ t('settings.novelai.customValue') }}</span>
+        <input
+          v-model="novelAi.sampler"
+          class="text-input"
+          type="text"
+          spellcheck="false"
+          :placeholder="DEFAULT_NOVELAI_SAMPLER"
+        />
+      </div>
+
+      <div class="setting-row">
+        <span class="row-label">{{ t('settings.novelai.noiseSchedule') }}</span>
+        <select v-model="noiseScheduleSelectValue" class="comfy-select">
+          <optgroup
+            v-for="group in noiseScheduleGroups"
+            :key="group.id"
+            :label="t(`settings.novelai.optionGroup.${group.id}`)"
+          >
+            <option v-for="option in group.options" :key="option" :value="option">{{ option }}</option>
+          </optgroup>
+          <option :value="CUSTOM_OPTION_VALUE">{{ t('settings.novelai.customOption') }}</option>
+        </select>
+      </div>
+
+      <div v-if="isCustomNoiseSchedule" class="setting-row">
+        <span class="row-label">{{ t('settings.novelai.customValue') }}</span>
+        <input
+          v-model="novelAi.noiseSchedule"
+          class="text-input"
+          type="text"
+          spellcheck="false"
+          :placeholder="DEFAULT_NOVELAI_NOISE_SCHEDULE"
+        />
+      </div>
+
+      <div class="setting-row">
+        <span class="row-label">{{ t('settings.novelai.cfgRescale') }}</span>
+        <input
+          v-model.number="novelAi.cfgRescale"
+          class="number-input"
+          type="number"
+          min="0"
+          max="1"
+          step="0.05"
+          :title="t('settings.novelai.cfgRescaleHint')"
+        />
+      </div>
+    </details>
+    <h4 class="comfy-divider">
+      {{ t('settings.novelai.promptSection') }}
+      <SettingsHelp
+        :id="`${fieldId}-prompt-hint`"
+        :text="
+          [
+            t('settings.novelai.positivePrompt') + '：' + t('settings.novelai.positivePromptHint'),
+            t('settings.novelai.negativePrompt') + '：' + t('settings.novelai.negativePromptHint'),
+            !officialQualityPrompt ? t('settings.novelai.unknownModelPrompts') : '',
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+        "
+      />
+    </h4>
+
+    <div class="setting-row stacked">
+      <div class="settings-field-head">
+        <label class="row-label" :for="`${fieldId}-positive`">{{ t('settings.novelai.positivePrompt') }}</label>
+        <button class="chip" :disabled="!officialQualityPrompt" @click="novelAi.positivePrompt = officialQualityPrompt">
+          {{ t('settings.novelai.fillQualityPrompt') }}
+        </button>
+      </div>
+      <textarea
+        :id="`${fieldId}-positive`"
+        v-model="novelAi.positivePrompt"
+        class="comfy-textarea"
+        rows="3"
+        spellcheck="false"
+        :aria-describedby="`${fieldId}-prompt-hint`"
+        :placeholder="t('settings.novelai.positivePromptPlaceholder')"
+      ></textarea>
     </div>
 
     <div class="setting-row stacked">
-      <span class="row-label">{{ t('settings.novelai.stylePrompt') }}</span>
+      <div class="settings-field-head">
+        <label class="row-label" :for="`${fieldId}-style`">{{ t('settings.novelai.stylePrompt') }}</label>
+        <select
+          v-model="novelAi.stylePresetId"
+          class="comfy-select"
+          :aria-label="t('settings.novelai.stylePreset')"
+          :title="t('settings.novelai.stylePreset')"
+          @change="handleStylePresetChange"
+        >
+          <option :value="NO_STYLE_PRESET_ID">{{ t('settings.comfyui.stylePreset.none') }}</option>
+          <optgroup v-for="group in stylePresetGroups" :key="group.id" :label="t(group.labelKey)">
+            <option v-for="preset in group.presets" :key="preset.id" :value="preset.id">
+              {{ t(preset.labelKey) }}
+            </option>
+          </optgroup>
+          <option :value="CUSTOM_STYLE_PRESET_ID">{{ t('settings.comfyui.stylePreset.custom') }}</option>
+        </select>
+      </div>
       <textarea
+        :id="`${fieldId}-style`"
         v-model="novelAi.stylePrompt"
         class="comfy-textarea"
         rows="3"
@@ -217,29 +280,53 @@
     </div>
 
     <div class="setting-row stacked">
-      <span class="row-label">{{ t('settings.novelai.negativePrompt') }}</span>
+      <div class="settings-field-head">
+        <label class="row-label" :for="`${fieldId}-negative`">{{ t('settings.novelai.negativePrompt') }}</label>
+        <select
+          :id="`${fieldId}-preset`"
+          v-model="novelAi.ucPreset"
+          class="comfy-select"
+          :aria-label="t('settings.novelai.ucPreset')"
+          :title="t('settings.novelai.ucPreset')"
+          @change="handleNegativePresetChange"
+        >
+          <option
+            v-for="value in NOVELAI_UC_PRESET_VALUES"
+            :key="value"
+            :value="value"
+            :disabled="value !== 4 && !officialQualityPrompt"
+          >
+            {{ t(`settings.novelai.ucPreset.${UC_PRESET_KEYS[value]}`) }}
+          </option>
+          <option value="custom">{{ t('settings.novelai.ucPreset.custom') }}</option>
+        </select>
+      </div>
       <textarea
+        :id="`${fieldId}-negative`"
         v-model="novelAi.negativePrompt"
         class="comfy-textarea"
         rows="3"
         spellcheck="false"
         :placeholder="t('settings.novelai.negativePromptPlaceholder')"
+        :aria-describedby="`${fieldId}-prompt-hint`"
+        @input="novelAi.ucPreset = 'custom'"
       ></textarea>
     </div>
 
-    <div class="comfy-help">
-      <p class="comfy-help-title"><i class="ti ti-info-circle"></i>{{ t('settings.novelai.helpTitle') }}</p>
+    <details class="comfy-help settings-disclosure">
+      <summary>{{ t('settings.novelai.helpTitle') }}</summary>
       <p>{{ t('settings.novelai.helpAddress') }}</p>
       <p>{{ t('settings.novelai.helpParams') }}</p>
       <p>{{ t('settings.novelai.helpSize') }}</p>
       <p>{{ t('settings.novelai.helpKey') }}</p>
-    </div>
+    </details>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useId } from 'vue';
 import { storeToRefs } from 'pinia';
+import SettingsHelp from '../common/SettingsHelp.vue';
 import { useI18n } from '../../i18n';
 import {
   DEFAULT_NOVELAI_MODEL,
@@ -253,6 +340,7 @@ import { CUSTOM_STYLE_PRESET_ID, NO_STYLE_PRESET_ID } from '../../utils/comfyuiS
 import { getImageStylePresets, getImageStylePresetPrompt, groupStylePresets } from '../../utils/imageStylePresets';
 import {
   fetchNovelAiModels,
+  isValidNovelAiSize,
   NOVELAI_MODEL_OPTIONS,
   NOVELAI_NOISE_SCHEDULE_GROUPS,
   NOVELAI_OFFICIAL_BASE_URL,
@@ -260,6 +348,7 @@ import {
   resolveNovelAiChannel,
   testNovelAiConnection,
 } from '../../utils/novelAiImageClient';
+import { getNovelAiQualityPrompt, getNovelAiNegativePrompt } from '../../utils/novelAiPromptPresets';
 
 type Tone = 'ok' | 'error' | 'idle';
 
@@ -272,9 +361,16 @@ const CUSTOM_OPTION_VALUE = '__custom__';
 const { t } = useI18n();
 const settingsStore = useSettingsStore();
 const { novelAi } = storeToRefs(settingsStore);
+const fieldId = useId();
+const sizeTouched = ref(false);
+const officialQualityPrompt = computed(() => getNovelAiQualityPrompt(novelAi.value.model));
+const showSizeError = computed(
+  () =>
+    sizeTouched.value &&
+    !isValidNovelAiSize(novelAi.value.customWidth, novelAi.value.customHeight, novelAiChannel.value),
+);
 
 const stylePresetGroups = groupStylePresets(getImageStylePresets('novelai'));
-const advancedExpanded = ref(false);
 const isTesting = ref(false);
 const connectionTone = ref<Tone>('idle');
 const connectionMessage = ref('');
@@ -377,13 +473,18 @@ const isCustomNoiseSchedule = computed(() => !isCandidate(noiseScheduleCandidate
 const UC_PRESET_KEYS: Record<number, string> = {
   0: 'heavy',
   1: 'light',
-  2: 'furry',
   3: 'human',
   4: 'none',
 };
 
 function handleFillOfficial() {
   novelAi.value.baseUrl = NOVELAI_OFFICIAL_BASE_URL;
+}
+
+function handleNegativePresetChange() {
+  if (novelAi.value.ucPreset !== 'custom') {
+    novelAi.value.negativePrompt = getNovelAiNegativePrompt(novelAi.value.model, novelAi.value.ucPreset);
+  }
 }
 
 /** 换预置就把它的文本填进画风框 */
@@ -454,266 +555,8 @@ async function handleFetchModels() {
 </script>
 
 <style scoped>
-.setting-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0;
-}
-
-.setting-row + .setting-row {
-  border-top: 1px solid var(--card-border);
-}
-
-.setting-row.stacked {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.row-label {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-  min-width: 70px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.row-value.status {
-  margin-left: auto;
-  font-size: calc(11px * var(--ui-font-scale));
-  color: var(--text-secondary);
-  text-align: right;
-}
-
-.toggle-switch {
-  position: relative;
-  display: inline-block;
-  width: 40px;
-  height: 22px;
-  flex-shrink: 0;
-}
-
-.toggle-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.toggle-track {
-  position: absolute;
-  cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--card-border);
-  border-radius: 22px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.toggle-track::before {
-  content: '';
-  position: absolute;
-  height: 16px;
-  width: 16px;
-  left: 3px;
-  bottom: 3px;
-  background: white;
-  border-radius: 50%;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-}
-
-.toggle-switch input:checked + .toggle-track {
-  background: var(--accent-primary);
-  box-shadow: 0 0 8px rgba(var(--accent-primary-rgb), 0.3);
-}
-
-.toggle-switch input:checked + .toggle-track::before {
-  transform: translateX(18px);
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: transparent;
-  border: 1px solid var(--card-border);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all var(--motion-fast);
-  flex-shrink: 0;
-}
-
-.chip:hover:not(:disabled) {
-  color: var(--accent-primary);
-  border-color: rgba(var(--accent-primary-rgb), 0.4);
-}
-
-.chip:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.text-input,
-.number-input,
-.comfy-select,
-.comfy-textarea {
-  font-size: var(--text-sm);
-  color: var(--text-primary);
-  background: var(--input-bg, var(--card-border));
-  border: 1px solid var(--card-border);
-  border-radius: var(--ui-radius-sm);
-  padding: 5px 8px;
-  outline: none;
-  transition: border-color var(--motion-fast);
-}
-
-.text-input {
-  flex: 1;
+.size-input {
   min-width: 0;
-}
-
-.number-input {
-  width: 72px;
-  text-align: center;
-}
-
-/* 🔴 下拉框底色必须**不透明**：Chrome 拿 select 的 background-color 铺原生弹层的底，
-   半透明的话弹层会透出后面的内容（分组标题那一行尤其明显）。
-   上面那条共用规则给的是半透明的 --input-bg/--glass-border，这里必须覆盖掉。 */
-.comfy-select {
-  flex: 1;
-  min-width: 0;
-  background: var(--bg-card-solid);
-}
-
-.comfy-textarea {
-  width: 100%;
-  resize: vertical;
-  font-family: var(--font-mono, monospace);
-  font-size: calc(11px * var(--ui-font-scale));
-  line-height: 1.5;
-}
-
-.text-input:focus,
-.number-input:focus,
-.comfy-select:focus,
-.comfy-textarea:focus {
-  border-color: rgba(var(--accent-primary-rgb), 0.5);
-}
-
-.comfy-status {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 4px 0 0;
-  font-size: calc(11px * var(--ui-font-scale));
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.comfy-status--ok {
-  color: var(--accent-success);
-}
-
-.comfy-status--error {
-  color: var(--accent-danger);
-}
-
-.comfy-hint {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 4px 0 0;
-  font-size: calc(11px * var(--ui-font-scale));
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.comfy-hint i {
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: var(--accent-primary);
-}
-
-.comfy-divider {
-  margin: 12px 0 4px;
-  font-size: calc(11px * var(--ui-font-scale));
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--text-secondary);
-  border-top: 1px solid var(--card-border);
-  padding-top: 10px;
-}
-
-.comfy-help {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: var(--ui-radius-md);
-  background: color-mix(in srgb, var(--card-bg-strong) 82%, transparent);
-  border: 1px solid var(--card-border);
-  font-size: calc(11px * var(--ui-font-scale));
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.comfy-help p {
-  margin: 0;
-}
-
-.comfy-help p + p {
-  margin-top: 4px;
-}
-
-.comfy-help-title {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.size-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.size-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  font-size: calc(12px * var(--ui-font-scale));
-  color: var(--text-secondary);
-  background: var(--bg-primary);
-  border: 1px solid var(--card-border);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all var(--motion-fast);
-}
-
-.size-option:hover {
-  border-color: rgba(var(--accent-primary-rgb), 0.4);
-}
-
-.size-option:has(input:checked) {
-  color: var(--accent-primary);
-  border-color: rgba(var(--accent-primary-rgb), 0.5);
-  background: rgba(var(--accent-primary-rgb), 0.08);
-}
-
-.size-option input {
-  margin: 0;
-  accent-color: var(--accent-primary);
+  width: 88px;
 }
 </style>

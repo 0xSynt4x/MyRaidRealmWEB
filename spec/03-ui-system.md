@@ -87,6 +87,8 @@
 🔴 **新增设置项时字号必须 `calc(Npx * var(--ui-font-scale))`。** 写死 px 会让这一项在用户调字号档位时纹丝不动，
 跟整个界面脱节。
 
+设置面板公共控件由 `src/styles/settings-controls.css` 统一，作用域限定在设置页；界面标签保留图标与紧凑背景布局。普通行采用左侧名称、右侧控件，文本框占满整行，预设与操作位于文本框标题行。短提示放控件 `title`；长说明合并到分组标题最右侧的 `SettingsHelp.vue`，统一 28px 入口，支持悬停、聚焦、点击和 Esc 关闭，禁止在设置行和编辑框下方散放问号。长内容用非互斥的 `details/summary`，收起保留摘要。请求完成音频由 `src/utils/notificationSound.ts` 统一播放，功能页可试听。
+
 ## 图标
 
 🔴 **全项目统一 Tabler Icons 3.47.0**，内联子集在 `src/assets/tabler/tabler-inline.css`。
