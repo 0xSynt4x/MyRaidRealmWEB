@@ -261,6 +261,8 @@ onUnmounted(() => {
 .lightbox {
   position: absolute;
   inset: 0;
+  /* 与列表弹窗共用挂载点，预览必须盖过它的 z-index: 1000。 */
+  z-index: 1001;
   display: flex;
   align-items: center;
   justify-content: center;

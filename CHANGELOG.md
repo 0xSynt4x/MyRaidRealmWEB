@@ -9,6 +9,12 @@ Git hashes and commit numbers are not release versions.
 
 ## [Unreleased]
 
+## [1.32.6] - 2026-12-13
+
+### Fixed
+
+- 图片预览显示在图片列表上方，修复预览被遮挡、点击关闭与滚轮缩放无法正常操作的问题。
+
 ## [1.32.5] - 2026-12-13
 
 ### Added
