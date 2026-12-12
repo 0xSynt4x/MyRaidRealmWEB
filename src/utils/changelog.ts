@@ -157,6 +157,7 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
   },
   { date: '261210', items: ['收紧变量描述长度'] },
   { date: '261212', items: ['更换首页封面', '封面等比缩放，留白显示黑色'] },
+  { date: '261213', items: ['修复官方NAI出图失败', '支持NanoBanana 3', '主 API 支持 MMSP'] },
 ];
 
 /** 全部更新日志，最新在最前 */

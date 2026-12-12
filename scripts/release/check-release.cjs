@@ -17,6 +17,8 @@ assert.equal(new Set(releases.map(match => match[1])).size, releases.length, 'Re
 console.log(`Release metadata PASS: ${version}`);
 
 if (process.argv.includes('--artifact')) {
+  const sourceMaps = fs.readdirSync(path.join(root, 'dist'), { recursive: true }).filter(name => name.endsWith('.map'));
+  assert.deepEqual(sourceMaps, [], 'Production output must not include source maps');
   const html = fs.readFileSync(path.join(root, 'dist/index.html'), 'utf8');
   assert.ok(
     html.includes(`'${version}'`) || html.includes(`"${version}"`),

@@ -123,6 +123,7 @@ export const NOVELAI_STYLE_PRESETS: ImageStylePreset[] = [
 const STYLE_PRESETS_BY_BACKEND: Record<ImageBackend, ImageStylePreset[]> = {
   comfyui: COMFYUI_STYLE_PRESETS,
   novelai: NOVELAI_STYLE_PRESETS,
+  nanobanana: COMFYUI_STYLE_PRESETS,
 };
 
 export function getImageStylePresets(backend: ImageBackend): ImageStylePreset[] {

@@ -17,7 +17,8 @@ import {
 } from '../utils/comfyuiClient';
 import { createGeneratedImageId, estimateDataUrlByteSize, saveGeneratedImage } from '../utils/imageStorage';
 import { composeImageStylePrompt } from '../utils/imageStylePresets';
-import { NovelAiImageError, generateNovelAiImage } from '../utils/novelAiImageClient';
+import { NovelAiImageError, generateNovelAiImage, resolveNovelAiChannel } from '../utils/novelAiImageClient';
+import { NanoBananaImageError, generateNanoBananaImage } from '../utils/nanoBananaImageClient';
 
 /**
  * 驱动「点一下 → 按当前后端出图 → 结果写回消息记录」这条链路。
@@ -40,6 +41,7 @@ export function useComfyUiImageGeneration() {
   /** 当前生效的后端 */
   const backend = computed(() => settingsStore.imageGeneration.backend);
   const isNovelAi = computed(() => backend.value === 'novelai');
+  const isNanoBanana = computed(() => backend.value === 'nanobanana');
 
   /**
    * 正在出图的每一张，各自挂一个中止开关（键 = 「楼层号:第几张」）。
@@ -55,6 +57,10 @@ export function useComfyUiImageGeneration() {
   const hasPositiveNode = computed(() => Boolean(settingsStore.comfyUi.positiveNodeId));
   const hasNovelAiBaseUrl = computed(() => Boolean(settingsStore.novelAi.baseUrl.trim()));
   const hasNovelAiApiKey = computed(() => Boolean(settingsStore.novelAi.apiKey.trim()));
+  const hasNanoBananaApiKey = computed(() => Boolean(settingsStore.nanoBanana.apiKey.trim()));
+  const hasNanoBananaBaseUrl = computed(() =>
+    settingsStore.nanoBanana.provider === 'google-official' || Boolean(settingsStore.nanoBanana.baseUrl.trim()),
+  );
 
   /**
    * 出图按钮是否可用 —— 按当前后端判断。
@@ -63,6 +69,7 @@ export function useComfyUiImageGeneration() {
   const isReady = computed(() => {
     if (!isEnabled.value) return false;
     if (isNovelAi.value) return hasNovelAiBaseUrl.value && hasNovelAiApiKey.value;
+    if (isNanoBanana.value) return hasNanoBananaBaseUrl.value && hasNanoBananaApiKey.value;
     return hasWorkflow.value && hasPositiveNode.value;
   });
 
@@ -71,7 +78,9 @@ export function useComfyUiImageGeneration() {
    * 展示与实际提交共用这一个函数，避免「看到的」和「发出去的」对不上。
    */
   function composePrompt(scenePrompt: string): string {
-    const stylePrompt = isNovelAi.value ? settingsStore.novelAi.stylePrompt : settingsStore.comfyUi.stylePrompt;
+    const stylePrompt = isNovelAi.value
+      ? settingsStore.novelAi.stylePrompt
+      : isNanoBanana.value ? settingsStore.nanoBanana.stylePrompt : settingsStore.comfyUi.stylePrompt;
     return composeImageStylePrompt(stylePrompt, scenePrompt);
   }
 
@@ -138,8 +147,27 @@ export function useComfyUiImageGeneration() {
 
   function describeError(error: unknown): string {
     if (error instanceof NovelAiImageError) return describeNovelAiError(error);
+    if (error instanceof NanoBananaImageError) return describeNanoBananaError(error);
     if (error instanceof ComfyUiError) return describeComfyUiError(error);
-    return isNovelAi.value ? t('novelaiError.unknown') : t('comfyuiError.unknown');
+    return isNovelAi.value ? t('novelaiError.unknown') : isNanoBanana.value ? t('nanoBananaError.unknown') : t('comfyuiError.unknown');
+  }
+
+  function describeNanoBananaError(error: NanoBananaImageError): string {
+    const detail = { detail: error.detail || t('nanoBananaError.noDetail') };
+    switch (error.code) {
+      case 'invalid-url': return t('nanoBananaError.invalidUrl');
+      case 'unreachable': return t('nanoBananaError.unreachable', detail);
+      case 'timeout': return t('nanoBananaError.timeout');
+      case 'aborted': return t('nanoBananaError.aborted');
+      case 'missing-key': return t('nanoBananaError.missingKey');
+      case 'unauthorized': return t('nanoBananaError.unauthorized', detail);
+      case 'payment-required': return t('nanoBananaError.paymentRequired');
+      case 'content-rejected': return t('nanoBananaError.contentRejected', detail);
+      case 'rate-limited': return t('nanoBananaError.rateLimited');
+      case 'empty-output': return t('nanoBananaError.emptyOutput', detail);
+      case 'storage-full': return t('novelaiError.storageFull');
+      case 'bad-response': return t('nanoBananaError.badResponse', detail);
+    }
   }
 
   /**
@@ -253,7 +281,7 @@ export function useComfyUiImageGeneration() {
     signal: AbortSignal,
   ) {
     const config = settingsStore.novelAi;
-    const size = resolveNovelAiSize(config.sizeId);
+    const size = resolveNovelAiSize(config.sizeId, resolveNovelAiChannel(config.baseUrl));
 
     const images = await generateNovelAiImage({
       baseUrl: config.baseUrl,
@@ -307,13 +335,48 @@ export function useComfyUiImageGeneration() {
     });
   }
 
+  /** MMSP / Google Nano Banana：图片也进入本机图片缓存，消息仅保存图片编号。 */
+  async function generateWithNanoBanana(
+    messageId: number,
+    imageIndex: number,
+    finalPrompt: string,
+    signal: AbortSignal,
+  ) {
+    const generated = await generateNanoBananaImage({
+      settings: settingsStore.nanoBanana,
+      prompt: finalPrompt,
+      signal,
+      corsRelayEnabled: settingsStore.apiCorsRelay,
+    });
+    const imageId = createGeneratedImageId();
+    try {
+      await saveGeneratedImage({
+        id: imageId,
+        dataUrl: generated.dataUrl,
+        mimeType: generated.mimeType,
+        prompt: finalPrompt,
+        createdAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.warn('[Image] Nano Banana 图片写入本机仓库失败:', error, {
+        byteSize: estimateDataUrlByteSize(generated.dataUrl),
+      });
+      throw new NanoBananaImageError('storage-full', 'save-failed', String((error as Error)?.message ?? error));
+    }
+    writeImageRecord(messageId, imageIndex, {
+      status: 'done', imageId, prompt: finalPrompt, url: undefined, filename: undefined, error: undefined,
+    });
+  }
+
   async function generateForMessage(messageId: number, imageIndex: number, prompt: string) {
     if (!isEnabled.value) {
       notificationStore.warning(t('comfyuiError.notEnabled'));
       return;
     }
     if (!isReady.value) {
-      notificationStore.warning(isNovelAi.value ? t('novelaiError.notConfigured') : t('comfyuiError.notConfigured'));
+      notificationStore.warning(isNovelAi.value
+        ? t('novelaiError.notConfigured')
+        : isNanoBanana.value ? t('nanoBananaError.notConfigured') : t('comfyuiError.notConfigured'));
       return;
     }
 
@@ -329,6 +392,8 @@ export function useComfyUiImageGeneration() {
     try {
       if (isNovelAi.value) {
         await generateWithNovelAi(messageId, imageIndex, finalPrompt, controller.signal);
+      } else if (isNanoBanana.value) {
+        await generateWithNanoBanana(messageId, imageIndex, finalPrompt, controller.signal);
       } else {
         await generateWithComfyUi(messageId, imageIndex, finalPrompt, controller.signal);
       }
@@ -366,6 +431,7 @@ export function useComfyUiImageGeneration() {
     isReady,
     backend,
     isNovelAi,
+    isNanoBanana,
     composePrompt,
     generateForMessage,
     cancelGeneration,

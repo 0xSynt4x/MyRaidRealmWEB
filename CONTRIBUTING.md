@@ -109,7 +109,8 @@ pnpm exec prettier --check CHANGELOG.md package.json
 1. 确认存在待上线的应用、资源或 Pages Functions 变化；纯文档变更不升版本、不重复部署。
 2. 整理版本与更新日志，执行 `typecheck → test → lint → build`；构建后检查版本、新日志和完整产物。
 3. 部署前记录完整 `dist/` 文件清单与内容指纹，并检查 `functions/`。不能只凭 `index.html` 判断有无变化；没有已验收的线上基线时不能断言无需部署。
-4. 把 `dist/` **整个目录**连同项目根的 Pages Functions 部署到 Cloudflare Pages（自定义域名 `myraidrealms.cc.cd`），验收专属地址及自定义域名。
+4. 把 `dist/` **整个目录**连同项目根的 Pages Functions 部署到 Cloudflare Pages（自定义域名 `myraidrealms.cc.cd`）。正式产物不含 `.map` 调试文件；Wrangler 复用服务器已有内容，只上传缺失文件，不使用 `--skip-caching`。
+5. 专属地址及自定义域名默认增量验收：首页、新增及变化文件实测，未变化文件按完整内容指纹继承已验收记录；每次检查自定义 404、中转接口及删除文件。没有可信基线才全量下载，并分别记录本次实测与历史复用数量。
 
 > ⚠️ 只拿 `dist/index.html` 分发会缺图、也加载不到开局预设——它引用了同级
 > `assets/` 与 `preset-package/`。玩家一律通过线上网址访问，**不支持**下载 HTML 到本地玩。

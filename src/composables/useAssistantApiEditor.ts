@@ -1,6 +1,6 @@
 import { computed, type Ref } from 'vue';
 import { tCurrent } from '../i18n';
-import { normalizeStandaloneOpenAiApiUrl, useSettingsStore, type ApiConfig } from '../stores/settings';
+import { normalizeProviderApiUrl, useSettingsStore, type ApiConfig } from '../stores/settings';
 import { fetchOpenAiCompatibleModelIds } from '../utils/openAiCompatibleModels';
 import { normalizeRemoteApiErrorMessage } from '../utils/remoteApiError';
 
@@ -39,7 +39,7 @@ export function useAssistantApiEditor(customApis: Ref<ApiConfig[]>) {
   function normalizeApiUrlInPlace(index: number) {
     const target = apis.value[index];
     if (!target) return;
-    target.apiurl = normalizeStandaloneOpenAiApiUrl(target.apiurl);
+    target.apiurl = normalizeProviderApiUrl(target.apiurl, target.source);
   }
 
   const hasAnyApi = computed(() => apis.value.length > 0);

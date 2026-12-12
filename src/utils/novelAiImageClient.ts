@@ -224,12 +224,12 @@ function isHttpUrl(value: string): boolean {
 }
 
 /**
- * `params_version` 必须跟模型代次匹配，写死会直接报错。
- * V5 用 4，V4.5 用 3；更老的代次官方文档没给准数，按 3 兜。
+ * `params_version` 必须跟模型代次匹配，写错会直接报错。
+ * 官方当前请求构造器给 V4.5 / V5 使用 4；更老的代次按 3 兜底。
  */
 export function resolveNovelAiParamsVersion(model: string): number {
   const normalized = model.toLowerCase();
-  if (normalized.includes('-5-') || normalized.endsWith('-5')) return 4;
+  if (normalized.includes('-4-5-') || normalized.includes('-5-') || normalized.endsWith('-5')) return 4;
   return 3;
 }
 
@@ -270,7 +270,7 @@ function toNetworkError(error: unknown, timeoutMs: number): NovelAiImageError {
   return new NovelAiImageError('unreachable', String((error as Error)?.message ?? error));
 }
 
-/** 从 JSON 响应里挖出 base64 图片。官方未实测，这里对几种常见形状都兜一手。 */
+/** 从 JSON 响应里提取 base64 图片；兼容官方 JSON 与兼容站常见的几种包装形状。 */
 function extractBase64Images(payload: unknown): string[] {
   if (!payload) return [];
 
@@ -512,6 +512,19 @@ async function sendNovelAiRequest(
           noise_schedule: options.noiseSchedule,
           cfg_rescale: options.cfgRescale,
           params_version: resolveNovelAiParamsVersion(options.model),
+          ...(resolveNovelAiChannel(options.baseUrl) === 'official' && resolveNovelAiParamsVersion(options.model) >= 4
+            ? {
+                v4_prompt: {
+                  caption: { base_caption: options.prompt, char_captions: [] },
+                  use_coords: false,
+                  use_order: true,
+                },
+                v4_negative_prompt: {
+                  caption: { base_caption: options.negativePrompt ?? '', char_captions: [] },
+                  legacy_uc: false,
+                },
+              }
+            : {}),
         },
       }),
       signal: controller.signal,

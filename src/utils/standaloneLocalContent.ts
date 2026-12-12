@@ -176,7 +176,7 @@ export function applyTextToImageToStandaloneLocalContent(
   const withComfyUi = applyStandaloneLocalContentAssetEnabledState(
     enabledMap,
     TEXT_TO_IMAGE_LOCAL_CONTENT_ASSET_IDS,
-    enabled && backend === 'comfyui',
+    enabled && (backend === 'comfyui' || backend === 'nanobanana'),
   );
 
   return applyStandaloneLocalContentAssetEnabledState(

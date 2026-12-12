@@ -1,9 +1,11 @@
 import { normalizeStandaloneOpenAiModelsApiUrl, normalizeStandaloneOpenAiApiUrl } from '../stores/settings';
 import { buildCorsRelayUrl, isLocalOrPrivateApiUrl, isSuspectedBrowserCorsFailure } from '../../runtime/corsRelay';
+import { normalizeMmspBaseUrl } from '../../runtime/mmsp';
 
 type ModelApiInput = {
   apiurl: string;
   key?: string;
+  source?: 'openai_compatible' | 'mmsp';
 };
 
 type ModelFetchOptions = {
@@ -42,7 +44,7 @@ async function fetchModelsViaSillyTavernBackend(api: ModelApiInput): Promise<str
 
 async function fetchModelsDirectly(api: ModelApiInput, options?: ModelFetchOptions): Promise<string[]> {
   const headers = api.key ? { Authorization: `Bearer ${api.key}` } : undefined;
-  const modelsUrl = normalizeStandaloneOpenAiModelsApiUrl(api.apiurl);
+  const modelsUrl = api.source === 'mmsp' ? `${normalizeMmspBaseUrl(api.apiurl)}/models` : normalizeStandaloneOpenAiModelsApiUrl(api.apiurl);
 
   const sendRequest = (url: string) => fetch(url, { headers });
 
@@ -74,7 +76,7 @@ export async function fetchOpenAiCompatibleModelIds(
   options?: ModelFetchOptions,
 ): Promise<string[]> {
   try {
-    const backendModels = await fetchModelsViaSillyTavernBackend(api);
+    const backendModels = api.source === 'mmsp' ? null : await fetchModelsViaSillyTavernBackend(api);
     if (backendModels) {
       return backendModels;
     }

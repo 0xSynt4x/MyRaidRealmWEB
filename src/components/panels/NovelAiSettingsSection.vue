@@ -84,7 +84,7 @@
     <div class="setting-row stacked">
       <span class="row-label">{{ t('settings.novelai.size') }}</span>
       <div class="size-options">
-        <label v-for="option in NOVELAI_SIZE_OPTIONS" :key="option.id" class="size-option">
+        <label v-for="option in novelAiSizeOptions" :key="option.id" class="size-option">
           <input v-model="novelAi.sizeId" type="radio" :value="option.id" />
           <span>{{ option.width }}×{{ option.height }}</span>
         </label>
@@ -245,7 +245,7 @@ import {
   DEFAULT_NOVELAI_MODEL,
   DEFAULT_NOVELAI_NOISE_SCHEDULE,
   DEFAULT_NOVELAI_SAMPLER,
-  NOVELAI_SIZE_OPTIONS,
+  getNovelAiSizeOptions,
   NOVELAI_UC_PRESET_VALUES,
   useSettingsStore,
 } from '../../stores/settings';
@@ -296,6 +296,7 @@ function isCandidate(candidates: readonly string[], value: string): boolean {
  * 只用来决定「采样器与调度该显示哪一组候选」。
  */
 const novelAiChannel = computed(() => resolveNovelAiChannel(novelAi.value.baseUrl));
+const novelAiSizeOptions = computed(() => getNovelAiSizeOptions(novelAiChannel.value));
 
 /**
  * 候选组按渠道收窄 —— 减少「填了兼容站却挑官方采样器名」这类错配

@@ -45,6 +45,10 @@
             <input v-model="imageGeneration.backend" type="radio" value="novelai" />
             <span>{{ t('settings.imageGeneration.backendNovelAi') }}</span>
           </label>
+          <label class="backend-option">
+            <input v-model="imageGeneration.backend" type="radio" value="nanobanana" />
+            <span>{{ t('settings.imageGeneration.backendNanoBanana') }}</span>
+          </label>
         </div>
         <span class="row-value status">{{ t('settings.imageGeneration.backendHint') }}</span>
       </div>
@@ -261,6 +265,7 @@
 
     <!-- ─────────────── NovelAI 兼容接口 ─────────────── -->
     <NovelAiSettingsSection v-if="imageGeneration.enabled && isNovelAiBackend" />
+    <NanoBananaSettingsSection v-if="imageGeneration.enabled && isNanoBananaBackend" />
 
     <!-- 云端图片存在本机浏览器里，换机器打开存档看不到 —— 这里给个手动清理入口 -->
     <template v-if="imageGeneration.enabled">
@@ -307,6 +312,7 @@ import { COMFYUI_STYLE_PRESETS, CUSTOM_STYLE_PRESET_ID, getStylePresetPrompt, gr
 import { clearGeneratedImages, formatByteSize, getGeneratedImageStorageUsage } from '../../utils/imageStorage';
 import GeneratedImageBrowser from './GeneratedImageBrowser.vue';
 import NovelAiSettingsSection from './NovelAiSettingsSection.vue';
+import NanoBananaSettingsSection from './NanoBananaSettingsSection.vue';
 
 type Tone = 'ok' | 'error' | 'idle' | 'pending';
 
@@ -318,6 +324,7 @@ const { comfyUi, imageGeneration } = storeToRefs(settingsStore);
 /** 下半部分按当前后端二选一显示；配置各自记住，切回来不丢 */
 const isComfyUiBackend = computed(() => imageGeneration.value.backend === 'comfyui');
 const isNovelAiBackend = computed(() => imageGeneration.value.backend === 'novelai');
+const isNanoBananaBackend = computed(() => imageGeneration.value.backend === 'nanobanana');
 
 /* ── 云端图片缓存：显示占用 + 一键清空 ── */
 

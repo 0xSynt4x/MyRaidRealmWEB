@@ -19,7 +19,7 @@
 
 /** 只转发这几个「AI 接口尾巴」，防止本端点被当成通用代理。 */
 const ALLOWED_UPSTREAM_PATH_RE =
-  /\/(chat\/completions|completions|models|embeddings|responses|messages|images\/generations|images\/edits|audio\/speech|count_tokens)$/i;
+  /\/(chat\/completions|completions|models|embeddings|responses|messages|images\/generations|images\/edits|audio\/speech|count_tokens|v1\/stream|v1beta\/interactions)$/i;
 
 /** 禁止指向自家域名与本地/保留域，防止自环与探测内网。 */
 const FORBIDDEN_HOST_RE =
@@ -42,7 +42,7 @@ const EARLY_STREAM_DEADLINE_MS = 80_000;
 const FORWARDED_AUTH_HEADERS = ['authorization', 'api-key', 'x-api-key', 'x-goog-api-key'];
 
 /** 少数上游要求透传的请求头。 */
-const FORWARDED_PASSTHROUGH_HEADERS = ['accept', 'content-type'];
+const FORWARDED_PASSTHROUGH_HEADERS = ['accept', 'content-type', 'api-revision'];
 
 type RelayContext = {
   request: Request;
@@ -53,7 +53,7 @@ function corsHeaders(): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, api-key, x-api-key, x-goog-api-key, Accept',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, api-key, x-api-key, x-goog-api-key, Accept, Api-Revision',
     'Access-Control-Max-Age': '86400',
   };
 }

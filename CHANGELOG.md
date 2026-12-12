@@ -9,6 +9,20 @@ Git hashes and commit numbers are not release versions.
 
 ## [Unreleased]
 
+## [1.32.5] - 2026-12-13
+
+### Added
+
+- 生图新增 MMSP / Google 官方 Nano Banana 3 接口；主 API 新增 MMSP 协议，现有 OpenAI 兼容接口保持原样。
+
+### Fixed
+
+- 修复官方 NovelAI V4.5/V5 请求格式及尺寸，避免生成返回 HTTP 500。
+
+### Changed
+
+- 正式构建不再生成或发布调试映射文件，保留本地开发调试；发布默认复用未变化的资源及已验收记录，减少慢网下的重复传输。
+
 ## [1.32.4] - 2026-12-12
 
 ### Changed

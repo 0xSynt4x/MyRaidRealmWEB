@@ -130,6 +130,7 @@
                       <label><i class="ti ti-cloud"></i> {{ t('settings.source') }}</label>
                       <select v-model="api.source" class="ui-control" @change="handleCardSourceChange(index)">
                         <option value="openai_compatible">OpenAI</option>
+                        <option value="mmsp">MMSP</option>
                       </select>
                     </div>
 

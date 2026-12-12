@@ -3,6 +3,7 @@ import {
   normalizeOpenAiCompatibleChatCompletionsApiUrl,
 } from './openAiCompatibleApiUrl';
 import { buildCorsRelayUrl, isLocalOrPrivateApiUrl, isSuspectedBrowserCorsFailure } from './corsRelay';
+import { buildMmspTextRequest, normalizeMmspBaseUrl, readMmspTextResponse } from './mmsp';
 
 type RecordLike = Record<string, unknown>;
 
@@ -10,7 +11,7 @@ export type StandaloneProviderApiConfig = {
   apiurl: string;
   key: string;
   model: string;
-  source: 'openai_compatible';
+  source: 'openai_compatible' | 'mmsp';
 };
 
 export type StandaloneProviderChatMessage = {
@@ -359,7 +360,7 @@ async function readOpenAiStreamingResponse(
 }
 
 export function hasCompleteStandaloneProviderApiConfig(api: Partial<StandaloneProviderApiConfig>): boolean {
-  return Boolean(normalizeOpenAiCompatibleApiUrl(api.apiurl) && api.model);
+  return Boolean((api.source === 'mmsp' ? normalizeMmspBaseUrl(api.apiurl) : normalizeOpenAiCompatibleApiUrl(api.apiurl)) && api.model);
 }
 
 /**
@@ -377,9 +378,13 @@ function attachFailureTrace(error: unknown, trace: StandaloneProviderReplyDebugT
 export async function requestStandaloneProviderTextCore(
   input: RequestStandaloneProviderTextCoreInput,
 ): Promise<StandaloneProviderReply> {
-  const normalizedApiUrl = normalizeOpenAiCompatibleChatCompletionsApiUrl(input.api.apiurl);
+  const isMmsp = input.api.source === 'mmsp';
+  const mmspBaseUrl = isMmsp ? normalizeMmspBaseUrl(input.api.apiurl) : '';
+  const normalizedApiUrl = isMmsp
+    ? (mmspBaseUrl ? `${mmspBaseUrl}/stream` : '')
+    : normalizeOpenAiCompatibleChatCompletionsApiUrl(input.api.apiurl);
   if (!normalizedApiUrl) {
-    throw new Error('API 地址无效，请填写完整的 OpenAI 接口地址');
+    throw new Error('API 地址无效，请填写完整的接口地址');
   }
 
   const messages =
@@ -391,7 +396,7 @@ export async function requestStandaloneProviderTextCore(
         ];
 
   const requestedAt = new Date().toISOString();
-  const requestBody = {
+  const requestBody = isMmsp ? buildMmspTextRequest(input.api.model, messages) : {
     model: input.api.model,
     temperature: typeof input.temperature === 'number' ? input.temperature : 1,
     stream: Boolean(input.onPartialText),
@@ -426,6 +431,7 @@ export async function requestStandaloneProviderTextCore(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
+  if (isMmsp) headers.Accept = 'text/event-stream';
   if (input.api.key) {
     headers.Authorization = `Bearer ${input.api.key}`;
   }
@@ -513,12 +519,15 @@ export async function requestStandaloneProviderTextCore(
       throw new Error(httpErrorMessage);
     }
 
-    if (onPartialText && response.body) {
+    if ((isMmsp || onPartialText) && response.body) {
       // 收到第一段正文增量就停表；之后出字再慢也不再按首字超时处理。
-      const streamingResult = await readOpenAiStreamingResponse(response, text => {
+      const handlePartialText = (text: string) => {
         stopFirstTokenWatch();
-        onPartialText(text);
-      });
+        onPartialText?.(text);
+      };
+      const streamingResult = isMmsp
+        ? await readMmspTextResponse(response, handlePartialText)
+        : await readOpenAiStreamingResponse(response, handlePartialText);
       return {
         text: streamingResult.text,
         model: streamingResult.model,

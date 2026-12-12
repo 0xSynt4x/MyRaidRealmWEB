@@ -2,16 +2,16 @@
 
 ## 这是什么
 
-独立版可以把剧情里的文字变成图。有**两条后端，二选一**：
+独立版可以把剧情里的文字变成图。有**三条后端，单选**：
 
 | 后端        | 图落在哪                                     | 配置要点                            |
 | ----------- | -------------------------------------------- | ----------------------------------- |
 | 本地 ComfyUI | ComfyUI 的 output 目录，消息里只记**地址**   | 服务地址 + 工作流 + 提示词节点       |
 | NovelAI 兼容 | 本机浏览器 IndexedDB，消息里只记**编号**     | 接口地址 + API Key + 出图参数        |
+| Nano Banana | 本机浏览器 IndexedDB，消息里只记**编号**     | MMSP / Google 官方接口 + API Key + 模型与图片参数 |
 
-🔴 两者**不能并存**：AI 每轮只在正文里写一套生图提示词，NovelAI 吃 Danbooru 标签流、
-ComfyUI 吃自然语言长句，同时开必然有一条收到错风格的提示词。所以是单选，
-两套配置各自保留、切换不丢。
+🔴 三者**不能并存**：AI 每轮只在正文里写一套生图提示词，NovelAI 吃 Danbooru 标签流、
+ComfyUI 与 Nano Banana 吃自然语言长句；因此是单选，各后端配置分别保留、切换不丢。
 
 **相关文件**：
 
@@ -20,6 +20,7 @@ ComfyUI 吃自然语言长句，同时开必然有一条收到错风格的提示
 | `src/utils/comfyuiClient.ts`                    | ComfyUI 客户端 + **节点识别**（747 行，核心） |
 | `src/utils/comfyuiStylePresets.ts`              | ComfyUI 画风预置                              |
 | `src/utils/novelAiImageClient.ts`               | NovelAI 协议客户端（含渠道能力兜底）          |
+| `src/utils/nanoBananaImageClient.ts`            | MMSP 图片流与 Google Interactions 官方客户端   |
 | `src/utils/zipReader.ts`                        | 解 NovelAI 返回的 zip（浏览器原生，无第三方） |
 | `src/utils/imageStorage.ts`                     | 云端图片的 IndexedDB 存取、列举与清理         |
 | `src/utils/imageStylePresets.ts`                | 画风预置按后端分组（ComfyUI 三套 + NAI 三套） |
@@ -32,9 +33,10 @@ ComfyUI 吃自然语言长句，同时开必然有一条收到错风格的提示
 
 ```text
 imageGeneration.enabled   生图总开关 —— 关掉后 AI 不写提示词、消息里也不显示出图按钮
-imageGeneration.backend   'comfyui' | 'novelai'
+imageGeneration.backend   'comfyui' | 'novelai' | 'nanobanana'
 comfyUi.*                 本地 ComfyUI 参数（开关已上移到总开关）
 novelAi.*                 NovelAI 参数 + Key
+nanoBanana.*              MMSP / Google 官方参数 + Key（Key 只保存在本机设置）
 ```
 
 **老配置迁移**：早期版本没有这一层，那时 `comfyUi.enabled` 就是生图总开关。
@@ -54,7 +56,16 @@ novelAi.*                 NovelAI 参数 + Key
 | `plot-text-to-image-nai` | Danbooru 标签流   | NovelAI       |
 
 切换由 `applyTextToImageToStandaloneLocalContent(map, enabled, backend)` 统一处理：
-总开关关 → 两条都关；开 + NAI → 只开标签流那条；开 + ComfyUI → 只开自然语言那条。
+总开关关 → 两条都关；开 + NAI → 只开标签流那条；开 + ComfyUI / Nano Banana → 只开自然语言那条。
+
+## MMSP 与 Google 官方 Nano Banana
+
+- MMSP 文字和图片均使用 `{baseUrl}/stream` 与 Bearer 鉴权；MMSP 文字流从 `text.done` 提取完整正文，图片流读取 `inline_data.done` 的 Base64 图片。
+- Nano Banana 3 的 MMSP 图片参数通过 `config.image_config` 发送；支持 `1K` 与 `2K`。
+- Google 官方直连 `POST {baseUrl}/interactions`，使用 `x-goog-api-key`、`Api-Revision: 2026-05-20`、`response_format` 与 Interactions 输出结构。
+- Google 官方图片支持 `1K`、`2K`、`4K` 与 `8K`。两种 Nano Banana 协议的 Key、接口地址与图片参数均独立于主文字 API 配置。
+- MMSP 与 Google 模型列表来自接口只读响应；连接检测不触发生图。Nano Banana API Key 仅保存在浏览器设置，不进存档。
+- 图片 POST 请求复用同域 CORS 中转；只在直连遭浏览器网络层拦截时重试。`/api/relay` 仅允许新增的 MMSP stream 与 Google Interactions 路径。
 
 ### 画风预置不带年代标签
 
@@ -68,13 +79,14 @@ novelAi.*                 NovelAI 参数 + Key
 
 - 端点：`{地址}/ai/generate-image`，地址**填到路径前缀为止**（官方与兼容站共用一栏）
 - 鉴权：`Authorization: Bearer {key}`，**不要按前缀校验 Key**（官方 `pst-`、兼容站 `lat_sk_`）
-- `params_version` 必须跟模型代次匹配：`nai-diffusion-5-*` → 4，其余 → 3
+- `params_version` 必须跟模型代次匹配：官方 `nai-diffusion-4-5-*` / `nai-diffusion-5-*` → 4，更老的模型 → 3
+- 官方 V4.5 / V5 请求还要同时发送 `v4_prompt` 与 `v4_negative_prompt`；兼容站继续用原来的 `negative_prompt` / `ucPreset` / `qualityToggle` 结构
 - `ucPreset`：**0 重 / 1 轻 / 2 Furry / 3 Human / 4 无**（方向别写反）
-- 响应：兼容站只回 zip（要解包）；官方可能带 `Accept: application/json` 直出 JSON
-- 尺寸只给三档（1024×1024 / 920×1536 / 1536×920）：实测兼容站会按宽高比自动归类
+- 响应：官方请求带 `Accept: application/json` 时实测返回 JSON 图片列表；兼容站常见 zip 响应仍要解包
+- 尺寸按渠道给三档：官方为 1024×1024 / 832×1216 / 1216×832（宽高均为 64 的倍数），兼容站沿用 1024×1024 / 920×1536 / 1536×920；实测兼容站会按宽高比自动归类
 - **渠道自动判定**：地址 host 是 `image.novelai.net` / `novelai.net` → 官方，其余（含空地址）→ 兼容站。
-  玩家**不用选**。判定结果只用来收窄「采样器 / 调度候选」与「获取模型」的行为 ——
-  **不改变请求体结构、不启用官方独有能力**（JSON 直出 / 流式仍未实测，继续按最弱能力走）
+  玩家**不用选**。判定结果用来选择尺寸档位、官方 V4.5 / V5 提示结构，以及「采样器 / 调度候选」与「获取模型」的行为。
+  普通端点统一走 `/ai/generate-image`；流式接口仍未实测。
 
 🔴 **参数按官方协议给全，不因单个兼容站裁剪。** 部分站点会对参数做白名单 + 范围校验，
 超范围会被静默回退（实测：步数超 8–12 回退、采样器不在白名单回退、`cfg` 固定 1.0）。
@@ -101,9 +113,8 @@ novelAi.*                 NovelAI 参数 + Key
 
 ### 已知取舍
 
-- **不实现流式进度**。官方有 `/ai/generate-image-stream` 但**没有官方 Key 实测过**，
-  兼容站一律 404。按「一律按能力最弱的兼容站设计」的原则，第一版统一走普通端点，
-  界面上给等待态 + 计时。将来官方能力实测后再加。
+- **不实现流式进度**。官方 `/ai/generate-image-stream` 尚未实测，兼容站一律 404。
+  按「一律按能力最弱的兼容站设计」的原则，统一走普通端点，界面上给等待态 + 计时。
 - **不做额度查询**：兼容站没有该接口。
 - **不做自动清理**：图片缓存只做手动清理入口，不偷偷删玩家的图。
 

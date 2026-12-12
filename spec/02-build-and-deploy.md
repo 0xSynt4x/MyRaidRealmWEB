@@ -18,8 +18,6 @@
 ```text
 dist/
 ├─ index.html              主产物：JS / CSS 已内联
-├─ index.js.map            source map（production 也生成）
-├─ index.css.map
 ├─ index.js.LICENSE.txt
 ├─ 404.html                ┐
 ├─ favicon.ico             ├ 来自 src/static/，原样拷到根
@@ -33,6 +31,9 @@ dist/
 **「单文件」的准确含义**：`index.html` 里 JS 与 CSS 全部内联，没有外部脚本 / 样式请求。
 但**图片与音频不是内联的**——它们以同级相对路径放在 `dist/assets/`。
 所以分发时要把整个 `dist/` 一起带走，只拿 `index.html` 会缺图。
+
+正式构建关闭 source map，不生成或部署 `.map` 调试文件；开发构建保留 `eval-source-map` 供本地调试。发布检查会拒绝混入任何 `.map` 文件的正式产物。
+整目录表示新部署仍包含所有运行资源；Wrangler 按内容指纹复用服务器已有文件，只上传缺失内容。未变化的音乐、图片和预设不重复上传，不使用 `--skip-caching`。
 
 ## 内联是怎么做到的
 

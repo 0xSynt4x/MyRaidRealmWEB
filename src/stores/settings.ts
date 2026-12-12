@@ -25,6 +25,8 @@ import {
   findStylePreset,
 } from '../utils/comfyuiStylePresets';
 import { findImageStylePreset } from '../utils/imageStylePresets';
+import { normalizeMmspBaseUrl } from '../../runtime/mmsp';
+import { normalizeNanoBananaSettings, type NanoBananaSettings } from '../utils/nanoBananaImageClient';
 import { DEFAULT_STAGE_SUMMARY_THRESHOLD, normalizeStageSummaryThreshold } from '../utils/stageSummaryThreshold';
 import {
   normalizeStandaloneSnapshotTrimSettings,
@@ -38,7 +40,7 @@ export type LineHeight = 1 | 2 | 3 | 4 | 5; // 1=紧凑, 2=正常, 3=舒适, 4=�
 export type SurvivalMode = '关闭' | '基础模式' | '生存模式';
 export type ActionOptionBehavior = 'replace' | 'append';
 export type WorldDifficulty = '最简单' | '简单' | '普通' | '困难' | '地狱';
-export type ApiSource = 'openai_compatible';
+export type ApiSource = 'openai_compatible' | 'mmsp';
 
 export interface BackgroundImageConfig {
   imageUrl: string; // 图片 base64 或 URL
@@ -161,7 +163,7 @@ function normalizeStylePresetId(value: unknown, fallback: string): string {
 }
 
 /** 生图后端：本地 ComfyUI 走本机服务，NovelAI 走云端兼容接口 */
-export type ImageBackend = 'comfyui' | 'novelai';
+export type ImageBackend = 'comfyui' | 'novelai' | 'nanobanana';
 
 /** 生图提示词语言：英文 / 中文（部分模型经 qwen 解析，能听懂中文自然语言） */
 export type ImagePromptLanguage = 'en' | 'zh';
@@ -182,7 +184,7 @@ export function createDefaultImageGenerationSettings(): ImageGenerationSettings 
 }
 
 export function normalizeImageBackend(value: unknown): ImageBackend {
-  return value === 'novelai' ? 'novelai' : 'comfyui';
+  return value === 'novelai' || value === 'nanobanana' ? value : 'comfyui';
 }
 
 export function normalizeImagePromptLanguage(value: unknown): ImagePromptLanguage {
@@ -216,7 +218,7 @@ export function resolveStoredImageGenerationSettings(
   };
 }
 
-/** NovelAI 尺寸只有三档：实测兼容站按宽高比自动归类，填别的会被悄悄换成这三档之一 */
+/** NovelAI 尺寸按渠道分档：官方要求每边为 64 的倍数，兼容站沿用旧的三档比例。 */
 export type NovelAiSizeId = 'square' | 'portrait' | 'landscape';
 
 export interface NovelAiSizeOption {
@@ -225,11 +227,24 @@ export interface NovelAiSizeOption {
   height: number;
 }
 
-export const NOVELAI_SIZE_OPTIONS: NovelAiSizeOption[] = [
+export const NOVELAI_OFFICIAL_SIZE_OPTIONS: NovelAiSizeOption[] = [
+  { id: 'square', width: 1024, height: 1024 },
+  { id: 'portrait', width: 832, height: 1216 },
+  { id: 'landscape', width: 1216, height: 832 },
+];
+
+export const NOVELAI_COMPAT_SIZE_OPTIONS: NovelAiSizeOption[] = [
   { id: 'square', width: 1024, height: 1024 },
   { id: 'portrait', width: 920, height: 1536 },
   { id: 'landscape', width: 1536, height: 920 },
 ];
+
+/** 保留旧导出的兼容站档位，设置迁移和旧调用方仍可使用。 */
+export const NOVELAI_SIZE_OPTIONS = NOVELAI_COMPAT_SIZE_OPTIONS;
+
+export function getNovelAiSizeOptions(channel: 'official' | 'compat'): NovelAiSizeOption[] {
+  return channel === 'official' ? NOVELAI_OFFICIAL_SIZE_OPTIONS : NOVELAI_COMPAT_SIZE_OPTIONS;
+}
 
 /** 负面提示词预设档位：0 重 / 1 轻 / 2 Furry / 3 Human / 4 无 */
 export type NovelAiUcPreset = 0 | 1 | 2 | 3 | 4;
@@ -346,8 +361,9 @@ export function normalizeNovelAiSettings(input?: Partial<NovelAiSettings> | null
 }
 
 /** 按尺寸档位取实际宽高 */
-export function resolveNovelAiSize(sizeId: string): NovelAiSizeOption {
-  return NOVELAI_SIZE_OPTIONS.find(option => option.id === sizeId) ?? NOVELAI_SIZE_OPTIONS[1];
+export function resolveNovelAiSize(sizeId: string, channel: 'official' | 'compat' = 'compat'): NovelAiSizeOption {
+  const options = getNovelAiSizeOptions(channel);
+  return options.find(option => option.id === sizeId) ?? options[1];
 }
 
 export function resolveStoredStandaloneLocalContentSettings(input: {
@@ -407,10 +423,10 @@ export function createDefaultApiConfig(): ApiConfig {
 export function normalizeApiConfig(input?: Partial<ApiConfig>): ApiConfig {
   const normalized: ApiConfig = {
     id: (input as ApiConfig | undefined)?.id || createAssistantApiId(),
-    apiurl: normalizeOpenAiCompatibleApiUrl(input?.apiurl),
+    apiurl: normalizeProviderApiUrl(input?.apiurl, input?.source),
     key: input?.key || '',
     model: input?.model || '',
-    source: 'openai_compatible',
+    source: input?.source === 'mmsp' ? 'mmsp' : 'openai_compatible',
     availableModels: Array.isArray(input?.availableModels) ? input!.availableModels : [],
     collapsed: (input as ApiConfig | undefined)?.collapsed ?? false,
     saved: (input as ApiConfig | undefined)?.saved ?? false,
@@ -421,6 +437,10 @@ export function normalizeApiConfig(input?: Partial<ApiConfig>): ApiConfig {
 
 export function normalizeStandaloneOpenAiApiUrl(rawUrl: string | undefined): string {
   return normalizeOpenAiCompatibleApiUrl(rawUrl);
+}
+
+export function normalizeProviderApiUrl(rawUrl: string | undefined, source?: ApiSource): string {
+  return source === 'mmsp' ? normalizeMmspBaseUrl(rawUrl) : normalizeOpenAiCompatibleApiUrl(rawUrl);
 }
 
 export function normalizeStandaloneOpenAiChatCompletionsApiUrl(rawUrl: string | undefined): string {
@@ -820,6 +840,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   // NovelAI 兼容接口配置（Key 与地址只在本机，不进存档）
   const novelAi = ref<NovelAiSettings>(normalizeNovelAiSettings(stored.novelAi));
+  const nanoBanana = ref<NanoBananaSettings>(normalizeNanoBananaSettings(stored.nanoBanana));
 
   const standaloneLocalContent = ref<StandaloneLocalContentSettings>(
     resolveStoredStandaloneLocalContentSettings({
@@ -891,6 +912,7 @@ export const useSettingsStore = defineStore('settings', () => {
       imageGeneration: imageGeneration.value,
       comfyUi: comfyUi.value,
       novelAi: novelAi.value,
+      nanoBanana: nanoBanana.value,
       featureSoundEnabled: featureSoundEnabled.value,
     });
   };
@@ -960,6 +982,7 @@ export const useSettingsStore = defineStore('settings', () => {
       imageGeneration,
       comfyUi,
       novelAi,
+      nanoBanana,
     ],
     saveBasicSettingsToStorage,
     {
@@ -1067,6 +1090,7 @@ export const useSettingsStore = defineStore('settings', () => {
     imageGeneration,
     comfyUi,
     novelAi,
+    nanoBanana,
     featureSoundEnabled,
     persistApiPool,
     persistApiSelection,

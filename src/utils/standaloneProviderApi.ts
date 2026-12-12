@@ -1,4 +1,4 @@
-import { normalizeStandaloneOpenAiApiUrl, type ApiConfig } from '../stores/settings';
+import { normalizeProviderApiUrl, type ApiConfig } from '../stores/settings';
 import type { StandaloneAiDebugPassTrace } from './standaloneAiDebug';
 import {
   hasCompleteStandaloneProviderApiConfig,
@@ -43,9 +43,9 @@ export function hasCompleteStandaloneApiConfig(api: ApiConfig): boolean {
 export async function requestStandaloneProviderText(
   input: RequestStandaloneProviderTextInput,
 ): Promise<StandaloneProviderReply> {
-  const normalizedApiUrl = normalizeStandaloneOpenAiApiUrl(input.api.apiurl);
+  const normalizedApiUrl = normalizeProviderApiUrl(input.api.apiurl, input.api.source);
   if (!normalizedApiUrl) {
-    throw new Error('API 地址无效，请填写完整的 OpenAI 接口地址');
+    throw new Error('API 地址无效，请填写完整的接口地址');
   }
 
   const reply = await requestStandaloneProviderTextCore({
