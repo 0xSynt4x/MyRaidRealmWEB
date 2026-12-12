@@ -16,6 +16,7 @@
         v-else-if="setupStore.currentPage === 'aiGenerate'"
         key="aiGenerate"
         @apply="handleAiGenerateApply"
+        @open-settings="handleOpenSettings"
       />
       <SettingsPage v-else-if="setupStore.currentPage === 'settings'" key="settings" @complete="handleComplete" />
       <WorkshopPage v-else-if="setupStore.currentPage === 'workshop'" key="workshop" />

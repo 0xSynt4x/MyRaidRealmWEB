@@ -1449,7 +1449,6 @@ import { useStandaloneArchiveManager } from '../../composables/useStandaloneArch
 import { parseStandaloneTavernWorldbookDocument } from '../../utils/standaloneWorldbookImport';
 import { STAGE_SUMMARY_THRESHOLD_OPTIONS } from '../../utils/stageSummaryThreshold';
 
-const currentTab = ref<'ui' | 'features' | 'textToImage' | 'api' | 'worldbook' | 'archive'>('ui');
 const apiListExpanded = ref(false);
 function onTabKeydown(event: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -1481,11 +1480,14 @@ const { t } = useI18n();
 const props = withDefaults(
   defineProps<{
     hideWorldbookTab?: boolean;
+    initialTab?: 'ui' | 'api';
   }>(),
   {
     hideWorldbookTab: false,
+    initialTab: 'ui',
   },
 );
+const currentTab = ref<'ui' | 'features' | 'textToImage' | 'api' | 'worldbook' | 'archive'>(props.initialTab);
 
 const settingsStore = useSettingsStore();
 const setupStore = useSetupStore();

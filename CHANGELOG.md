@@ -9,6 +9,12 @@ Git hashes and commit numbers are not release versions.
 
 ## [Unreleased]
 
+## [1.33.1] - 2026-12-13
+
+### Added
+
+- AI 生成开局页右上角新增 API 设置图标，点击直达现有 API 配置；关闭设置后保留已填写内容。
+
 ## [1.33.0] - 2026-12-13
 
 ### Fixed

@@ -26,7 +26,14 @@
               <component
                 :is="currentPanelComponent"
                 :key="overlayPanel"
-                v-bind="overlayPanel === 'settings' ? { hideWorldbookTab: isWizardOverlay } : {}"
+                v-bind="
+                  overlayPanel === 'settings'
+                    ? {
+                        hideWorldbookTab: isWizardOverlay,
+                        initialTab: isWizardOverlay && setupStore.currentPage === 'aiGenerate' ? 'api' : 'ui',
+                      }
+                    : {}
+                "
               />
               <!-- Loading 状态 -->
               <template #fallback>
@@ -49,9 +56,11 @@
 import { computed, defineAsyncComponent, withDefaults, defineProps, type Component } from 'vue';
 import { useI18n } from '../../i18n';
 import { useLayoutStore, type TabType } from '../../stores/layout';
+import { useSetupStore } from '../../stores/setup';
 import { useStatDataStore } from '../../stores/statData';
 
 const layoutStore = useLayoutStore();
+const setupStore = useSetupStore();
 const statDataStore = useStatDataStore();
 const overlayPanel = computed(() => layoutStore.overlayPanel);
 const characterCount = computed(() => Object.keys(statDataStore.data.人物档案 ?? {}).length);

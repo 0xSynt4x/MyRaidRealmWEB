@@ -160,6 +160,7 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
   {
     date: '261213',
     items: [
+      'AI开局新增API设置入口',
       '设置页分组与控件对齐',
       '说明集中到分组标题',
       'API列表可折叠',

@@ -1,6 +1,15 @@
 <template>
   <div class="ai-generate-page">
     <SetupBackButton :title="t('setup.aiGenerate.backToPresetSelect')" @click="handleBack" />
+    <button
+      type="button"
+      class="setup-back-button api-settings-button"
+      :title="t('setup.settings.apiSectionTitle')"
+      :aria-label="t('setup.settings.apiSectionTitle')"
+      @click="emit('openSettings')"
+    >
+      <i class="ti ti-settings" aria-hidden="true"></i>
+    </button>
 
     <div class="page-header">
       <h2 class="page-title">{{ t('setup.aiGenerate.title') }}</h2>
@@ -666,6 +675,7 @@ import { buildPromptFromFormData, getMissingFieldSupplement, getModuleTitle } fr
 
 const emit = defineEmits<{
   apply: [];
+  openSettings: [];
 }>();
 
 const setupStore = useSetupStore();
@@ -2082,6 +2092,11 @@ function handleBack() {
   margin: 0 auto;
 }
 
+.api-settings-button {
+  left: auto;
+  right: 12px;
+}
+
 .page-header {
   text-align: center;
   padding: 40px 20px 20px;
@@ -2530,6 +2545,10 @@ button:focus-visible {
 }
 
 @media (max-width: 768px) {
+  .api-settings-button {
+    right: 10px;
+  }
+
   .ai-generate-page {
     padding: 16px;
   }
@@ -2566,6 +2585,10 @@ button:focus-visible {
 }
 
 @media (max-width: 480px) {
+  .api-settings-button {
+    right: 8px;
+  }
+
   .page-header {
     padding: 32px 12px 12px;
   }
