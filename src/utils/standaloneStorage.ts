@@ -59,6 +59,8 @@ const MIGRATED_FIXED_KEYS = [
   'th1980s:standalone-tavern-preset-library-slimmed',
   // AI 调试页「失败的请求」留档（不绑会话，只留最近 20 条）
   'th1980s:standalone-ai-debug-failures',
+  // 本机最近的回复追踪，单独滚动保留，不随存档打包。
+  'th1980s:standalone-ai-debug-history',
 ] as const;
 
 /**

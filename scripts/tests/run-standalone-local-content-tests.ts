@@ -24,6 +24,7 @@ import {
   loadPendingStandaloneArchiveResume,
   pruneStandaloneArchiveDebugTraces,
   restoreStandaloneArchiveById,
+  saveStandaloneAutoArchive,
   saveStandaloneArchiveSnapshot,
   type StandaloneArchiveFile,
 } from '../../src/utils/archive';
@@ -32,6 +33,8 @@ import {
   type StandaloneLocalContentRenderContext,
 } from '../../src/utils/standaloneLocalContentEjs';
 import { useMessagesStore, type MessageRecord } from '../../src/stores/messages';
+import { debugPasses, hasDebugTrace } from '../../src/utils/aiDebugTraceView';
+import { getDebugReplies, rememberDebugReplies, MAX_DEBUG_REPLIES } from '../../src/utils/standaloneAiDebugHistory';
 import {
   applyOnlineModeToStandaloneLocalContent,
   applyTextToImageToStandaloneLocalContent,
@@ -138,8 +141,27 @@ import {
   loadStandaloneTavernPresetLibrary,
   pruneStandaloneTavernPresetLibraryOversizedFields,
   saveImportedStandaloneTavernPreset,
+  selectStandaloneTavernPreset,
+  updateImportedStandaloneTavernPreset,
+  STANDALONE_TAVERN_PRESET_BUILTIN_ID,
+  standaloneTavernPresetDocument,
+  resolveOrderedStandaloneTavernPrompts,
   type StandaloneTavernPresetDocument,
 } from '../../src/utils/standaloneTavernPreset';
+import {
+  addWritingRule,
+  chooseWritingOption,
+  createWritingDraft,
+  customStyleId,
+  importWritingDraft,
+  perspectives,
+  readWordRange,
+  setWordRange,
+  styles,
+  templateRule,
+  wordCountId,
+  writingRules,
+} from '../../src/utils/writingPreset';
 
 const STANDALONE_ARCHIVE_STORAGE_KEY_PREFIX = 'th1980s:standalone-archive:';
 const STANDALONE_ARCHIVE_INDEX_STORAGE_KEY = 'th1980s:standalone-archive-index';
@@ -5517,6 +5539,50 @@ function testArchiveFeedbackMessageKeySelection(): void {
   );
 }
 
+function testDebugReplyWindow(): void {
+  resetStandaloneTestEnvironment();
+  const pass = {
+    api_label: 'mock', api_mode: 'mock', requested_at: '2026-12-13T20:14:55.594Z',
+    transport_mode: 'non_streaming' as const, request_messages: [], request_body_text: '{}',
+    raw_response_text: '{}', extracted_text: 'ok',
+  };
+  const rows = Array.from({ length: MAX_DEBUG_REPLIES + 1 }, (_, message_id) => createMessage({
+    role: 'assistant', message_id, createdAt: pass.requested_at, debug_trace: { review_pass: pass },
+  }));
+  assert.ok(hasDebugTrace(rows[0]));
+  assert.ok(hasDebugTrace(createMessage({ debug_trace: { revise_pass: pass } })));
+  assert.equal(hasDebugTrace(createMessage({ debug_trace: {} })), false);
+  rememberDebugReplies('one', rows);
+  const restored = rows.map(row => ({ ...row, debug_trace: undefined }));
+  const latest = restored.at(-1)!;
+  const replies = getDebugReplies('one', [...restored, createMessage({role: 'assistant'}), createMessage()]);
+  assert.equal(replies.length, MAX_DEBUG_REPLIES);
+  assert.equal(replies[0].message_id, latest.message_id);
+  assert.equal(getDebugReplies('two', restored).length, 0);
+  assert.equal(getDebugReplies('one', [{ ...latest, createdAt: '2026-12-13T20:15:00Z' }]).length, 0);
+  rememberDebugReplies('one', [{ ...latest, debug_trace: { revise_pass: pass } }]);
+  assert.deepEqual(debugPasses(getDebugReplies('one', [latest])[0]).map(p => p.kind), ['review', 'revise']);
+  assert.equal(latest.debug_trace, undefined);
+  const mixed = createMessage({role: 'assistant', debug_trace: {
+    main_pass: pass, variable_update_pass: pass, assistant_api_pass: {...pass, api_label: 'preferred'},
+  }});
+  assert.equal(debugPasses(mixed).length, 2);
+  assert.equal(debugPasses(mixed)[1].trace.api_label, 'preferred');
+  const large = {
+    ...pass,
+    request_body_text: 'x'.repeat(200000),
+    request_messages: [{ role: 'user' as const, content: 'input'.repeat(50000) }],
+    extracted_text: 'reply'.repeat(50000),
+  };
+  const oversized = { ...latest, debug_trace: { main_pass: large, variable_update_pass: large } };
+  rememberDebugReplies('one', [oversized]);
+  const saved = getDebugReplies('one', [latest])[0];
+  assert.deepEqual(debugPasses(saved).map(p => p.kind), ['main', 'variable', 'review', 'revise']);
+  assert.match(saved.debug_trace!.main_pass!.extracted_text, /^reply.*已截断/s);
+  assert.equal(large.extracted_text.length, 250000);
+  assert.ok((localStorage.getItem('th1980s:standalone-ai-debug-history') ?? '').length <= 160000);
+}
+
 async function testStandaloneArchiveRoundTripDropsDebugTrace(): Promise<void> {
   const seeded = await seedStandaloneArchiveScenario({
     playerName: '调试归档角色',
@@ -5574,16 +5640,29 @@ async function testStandaloneArchiveRoundTripDropsDebugTrace(): Promise<void> {
   });
 
   const savedEntry = await saveStandaloneArchiveSnapshot();
-  seeded.messagesStore.clearMessages();
+  const autoEntry = await saveStandaloneAutoArchive();
+  assert.equal(loadStandaloneRuntimeMessages()?.records.find(row => row.role === 'assistant')?.debug_trace, undefined);
+  seeded.messagesStore.loadAllMessages();
+  assert.equal(seeded.messagesStore.debugReplies[0]?.debug_trace?.main_pass?.api_label, 'openai_compatible:archive-main-model');
+  for (const entry of [savedEntry, autoEntry]) {
+    seeded.messagesStore.clearMessages();
+    await restoreStandaloneArchiveById(entry.id);
+    await flushScheduledUiEffects();
 
-  await restoreStandaloneArchiveById(savedEntry.id);
-  await flushScheduledUiEffects();
-
-  const restoredAssistantMessage = seeded.messagesStore.messages.find(message => message.role === 'assistant');
-  // 存档不打包调试记录：正文等内容照常恢复，调试记录应在打包时被剔除
-  assert.ok(restoredAssistantMessage);
-  assert.ok(restoredAssistantMessage?.content_text);
-  assert.equal(restoredAssistantMessage?.debug_trace, undefined);
+    const restoredAssistantMessage = seeded.messagesStore.messages.find(message => message.role === 'assistant');
+    assert.ok(restoredAssistantMessage?.content_text);
+    assert.equal(restoredAssistantMessage.debug_trace, undefined);
+    const replies = seeded.messagesStore.debugReplies;
+    assert.equal(replies.length, 1);
+    assert.deepEqual(debugPasses(replies[0]).map(p => p.kind), ['main', 'variable']);
+    assert.equal(replies[0].debug_trace?.main_pass?.request_messages[0].content, '系统归档调试');
+  }
+  const main = seeded.messagesStore.debugReplies[0].debug_trace!.main_pass!;
+  seeded.messagesStore.patchMessageRecord(assistantMessage.message_id, {
+    debug_trace: { review_pass: { ...main, api_label: 'review' } },
+  });
+  seeded.messagesStore.loadAllMessages();
+  assert.deepEqual(debugPasses(seeded.messagesStore.debugReplies[0]).map(p => p.kind), ['main', 'variable', 'review']);
 }
 
 function testMessagesStoreAssistantApiDebugTraceEventBridge(): void {
@@ -5665,10 +5744,14 @@ function testMessagesStorePrunesLegacyStreamingRawResponseText(): void {
     },
   });
 
-  // 重新加载一次，触发自愈
+  // 模拟升级前仍将调试内容写在运行消息里的版本。
+  const legacy = loadStandaloneRuntimeMessages()!;
+  legacy.records[0].debug_trace = messagesStore.getMessage(0)!.debug_trace;
+  localStorage.setItem('th1980s:standalone-runtime-messages', JSON.stringify(legacy));
+  localStorage.removeItem('th1980s:standalone-ai-debug-history');
   messagesStore.loadAllMessages();
 
-  const reloaded = messagesStore.getMessage(0);
+  const reloaded = messagesStore.debugReplies[0];
   assert.equal(reloaded?.debug_trace?.main_pass?.raw_response_text, '');
   assert.equal(
     reloaded?.debug_trace?.variable_update_pass?.raw_response_text,
@@ -5679,7 +5762,9 @@ function testMessagesStorePrunesLegacyStreamingRawResponseText(): void {
   const persisted = JSON.parse(localStorage.getItem('th1980s:standalone-runtime-messages') ?? '{}') as {
     records?: Array<{ debug_trace?: { main_pass?: { raw_response_text?: string } } }>;
   };
-  assert.equal(persisted.records?.[0]?.debug_trace?.main_pass?.raw_response_text, '');
+  assert.equal(persisted.records?.[0]?.debug_trace, undefined);
+  messagesStore.loadAllMessages();
+  assert.equal(messagesStore.debugReplies[0]?.debug_trace?.main_pass?.raw_response_text, '');
 }
 
 async function testAssistantApiMalformedReplyTraceIsDroppedFromArchive(): Promise<void> {
@@ -5772,6 +5857,156 @@ async function testStandaloneArchiveDebugTracesArePrunedOnStartup(): Promise<voi
     floorSnapshots?: Array<{ debug_trace?: unknown }>;
   };
   assert.ok(untouchedPayload.floorSnapshots?.some(snapshot => snapshot.debug_trace));
+}
+
+async function testWritingPresetEnding(): Promise<void> {
+  resetStandaloneTestEnvironment();
+  const retired = new Set(['547f9afc-dc18-47a9-9ef9-5c2424bac440', 'a0ec4c1c-01d0-49af-9411-7e85a742fe6b']);
+  const { prompts, prompt_order } = standaloneTavernPresetDocument;
+  assert.ok(!prompts!.some(prompt => retired.has(prompt.identifier!)));
+  assert.ok(!prompt_order!.some(group => group.order!.some(item => retired.has(item.identifier!))));
+  const ordered = resolveOrderedStandaloneTavernPrompts();
+  const ending = ordered[ordered.length - 1];
+  assert.equal(ending.identifier, '47f77220-9dcb-49c4-a47a-3b3bf3a5a727');
+  assert.equal(ending.enabledInOrder, true);
+  const messages = buildMainTurnPrompt(createStandaloneTurnInput()).messages;
+  assert.deepEqual(messages[messages.length - 1], { role: 'user', content: '开始回复' });
+  assert.equal(messages.filter(message => message.content === '开始回复').length, 1);
+}
+
+async function testWritingPresetTemplate(): Promise<void> {
+  resetStandaloneTestEnvironment();
+  const original = JSON.stringify(standaloneTavernPresetDocument);
+  const draft = createWritingDraft(standaloneTavernPresetDocument);
+  const enabled = (group: string[]) => writingRules(draft).filter(rule => rule.enabled && group.includes(rule.id)).map(rule => rule.id);
+  assert.deepEqual(enabled(perspectives), [perspectives[2]]);
+  assert.deepEqual(enabled(styles), []);
+  assert.deepEqual(readWordRange(draft), { min: 300, max: 1200 });
+  for (const id of perspectives) {
+    chooseWritingOption(draft, perspectives, id);
+    assert.deepEqual(enabled(perspectives), [id]);
+  }
+  chooseWritingOption(draft, perspectives, perspectives[1]);
+  chooseWritingOption(draft, styles, styles[0]);
+  chooseWritingOption(draft, styles, styles[1]);
+  assert.deepEqual(enabled(styles), [styles[1]]);
+  chooseWritingOption(draft, styles, '');
+  assert.deepEqual(enabled(styles), []);
+  chooseWritingOption(draft, styles, styles[1]);
+  assert.equal(setWordRange(draft, 600, 500), false);
+  assert.equal(setWordRange(draft, 0, 500), false);
+  assert.equal(setWordRange(draft, 1.5, 500), false);
+  assert.deepEqual(readWordRange(draft), { min: 300, max: 1200 });
+  assert.equal(setWordRange(draft, 500, 900), true);
+  addWritingRule(draft, { identifier: 'custom:test', content: 'PLAYER_CUSTOM_RULE', role: 'user' });
+  assert.equal(JSON.stringify(standaloneTavernPresetDocument), original);
+  assert.deepEqual(loadStandaloneTavernPresetLibrary(), {
+    activePresetId: STANDALONE_TAVERN_PRESET_BUILTIN_ID, importedPresets: [],
+  });
+  try {
+    const saved = saveImportedStandaloneTavernPreset({ sourceName: 'my preset', document: draft.document, activate: true });
+    assert.equal(loadStandaloneTavernPresetLibrary().activePresetId, saved.id);
+    chooseWritingOption(draft, perspectives, perspectives[0]);
+    const text = buildMainTurnPrompt(createStandaloneTurnInput()).messages.map(message => message.content).join('\n');
+    assert.ok(text.includes(templateRule(perspectives[1]).content!));
+    assert.ok(!text.includes(templateRule(perspectives[2]).content!));
+    assert.ok(text.includes(templateRule(styles[1]).content!));
+    assert.ok(text.includes(templateRule('8d5683c4-35f8-4935-9c6c-9d553cfdde57').content!));
+    assert.match(text, /500\s*到\s*900/);
+    assert.ok(text.includes('PLAYER_CUSTOM_RULE'));
+
+    selectStandaloneTavernPreset(STANDALONE_TAVERN_PRESET_BUILTIN_ID);
+    const edited = createWritingDraft(saved.document);
+    const style = writingRules(edited).find(rule => rule.id === styles[1])!;
+    style.prompt.content = 'MY_EDITED_STYLE';
+    chooseWritingOption(edited, styles, styles[0]);
+    chooseWritingOption(edited, styles, styles[1]);
+    updateImportedStandaloneTavernPreset({ presetId: saved.id, document: edited.document });
+    const library = loadStandaloneTavernPresetLibrary();
+    assert.equal(library.activePresetId, STANDALONE_TAVERN_PRESET_BUILTIN_ID);
+    assert.equal(library.importedPresets.length, 1);
+    assert.equal(JSON.stringify(standaloneTavernPresetDocument), original);
+    selectStandaloneTavernPreset(saved.id);
+    const messages = buildMainTurnPrompt(createStandaloneTurnInput()).messages;
+    assert.equal(messages.filter(message => message.content === 'MY_EDITED_STYLE').length, 1);
+    assert.ok(!messages.some(message => message.content === templateRule(styles[1]).content));
+
+    chooseWritingOption(edited, styles, customStyleId);
+    const customStyle = writingRules(edited).find(rule => rule.id === customStyleId)!;
+    customStyle.prompt.content = 'MY_CUSTOM_STYLE';
+    updateImportedStandaloneTavernPreset({ presetId: saved.id, document: edited.document });
+    const customMessages = buildMainTurnPrompt(createStandaloneTurnInput()).messages;
+    const styleIndex = customMessages.findIndex(message => message.content === 'MY_CUSTOM_STYLE');
+    assert.ok(styleIndex > 0);
+    assert.equal(customMessages[styleIndex].role, 'user');
+    assert.equal(customMessages[styleIndex + 1].content, templateRule('ee023364-37d8-4481-82ca-76d9bb62c2f2').content);
+    assert.ok(!customMessages.some(message => message.content === 'MY_EDITED_STYLE'));
+  } finally {
+    resetStandaloneTestEnvironment();
+  }
+}
+
+async function testWritingPresetImport(): Promise<void> {
+  const prompts = [{ identifier: 'other', content: 'OTHER' }, { identifier: 'rule', content: 'FROM_FILE' }];
+  const document = { prompts, prompt_order: [
+    { character_id: 100000, order: [{ identifier: 'other', enabled: true }] },
+    { character_id: '100001', order: [{ identifier: 'rule', enabled: true }] },
+  ] };
+  const draft = importWritingDraft(document);
+  assert.ok(draft);
+  assert.deepEqual(resolveOrderedStandaloneTavernPrompts(draft.document).map(rule => rule.identifier), ['rule']);
+  chooseWritingOption(draft, perspectives, perspectives[0]);
+  chooseWritingOption(draft, styles, styles[0]);
+  assert.ok(setWordRange(draft, 300, 700));
+  assert.deepEqual(writingRules(draft).filter(rule => rule.enabled).map(rule => rule.id), ['rule', perspectives[0], styles[0], wordCountId]);
+  const first = writingRules(draft)[0];
+  first.prompt.content = '';
+  assert.equal(writingRules(draft)[0].id, 'rule');
+  assert.equal(prompts[1].content, 'FROM_FILE');
+  const customRange = createWritingDraft({ prompts: [{ identifier: wordCountId, content: '2 到 3 段', enabled: true }] });
+  assert.equal(readWordRange(customRange), null);
+  assert.equal(setWordRange(customRange, 200, 800), false);
+  assert.equal(customRange.prompts[0].content, '2 到 3 段');
+  const simple = importWritingDraft({ prompts: [{ identifier: 'only', content: 'SINGLE' }] });
+  assert.ok(simple && writingRules(simple)[0].enabled);
+  for (const invalid of [null, {}, { prompts: [null] }, { prompts: [prompts[0], prompts[0]] },
+    { prompts: [{ identifier: 'empty', content: '  ' }] }, { prompts: [{ identifier: 'rule', content: 42 }] },
+    { prompts, prompt_order: [{ order: [{ identifier: 'missing' }] }] },
+    { prompts, prompt_order: [{ order: [{ identifier: 'rule', enabled: 'false' }] }] },
+  ]) assert.equal(importWritingDraft(invalid), null);
+}
+
+async function testWritingPresetHistory(): Promise<void> {
+  resetStandaloneTestEnvironment();
+  const prior = createMessage({ message_id: 1, role: 'assistant', content_text: 'PREVIOUS_TURN' });
+  const latest = createMessage({ message_id: 2, content_text: 'CURRENT_TURN' });
+  const input = createStandaloneTurnInput({ messages: [prior, latest], latestUserMessage: latest, mainApiNote: 'NOTE_END' });
+  try {
+    for (const slots of [[], [false], [true], [true, true]]) {
+      const item = saveImportedStandaloneTavernPreset({
+        sourceName: 'history-test',
+        document: {
+          prompts: [
+            { identifier: 'chatHistory', marker: true },
+            { identifier: 'rule', role: 'user', content: 'RULE_TEXT' },
+          ],
+          prompt_order: [{ order: [
+            ...slots.map(enabled => ({ identifier: 'chatHistory', enabled })),
+            { identifier: 'rule', enabled: true },
+          ] }],
+        },
+      });
+      selectStandaloneTavernPreset(item.id);
+      const text = buildMainTurnPrompt(input).messages.map(message => message.content);
+      const turns = text.filter(value => ['PREVIOUS_TURN', 'CURRENT_TURN', 'RULE_TEXT'].includes(value));
+      assert.deepEqual(turns, slots.includes(true)
+        ? ['PREVIOUS_TURN', 'CURRENT_TURN', 'RULE_TEXT']
+        : ['RULE_TEXT', 'PREVIOUS_TURN', 'CURRENT_TURN']);
+      assert.ok(text[text.length - 1].includes('NOTE_END'));
+    }
+  } finally {
+    selectStandaloneTavernPreset(STANDALONE_TAVERN_PRESET_BUILTIN_ID);
+  }
 }
 
 /**
@@ -7003,12 +7238,17 @@ async function run(): Promise<void> {
     ['archive summary toast formatting escapes html', testArchiveSummaryToastFormattingEscapesHtml],
     ['archive feedback message key selection', testArchiveFeedbackMessageKeySelection],
     ['standalone archive round trip drops debug trace', testStandaloneArchiveRoundTripDropsDebugTrace],
+    ['debug trace window includes reviews and isolates sessions and branches', testDebugReplyWindow],
     [
       'assistant api malformed reply trace is dropped from archive',
       testAssistantApiMalformedReplyTraceIsDroppedFromArchive,
     ],
     ['messages store prunes legacy streaming raw response text', testMessagesStorePrunesLegacyStreamingRawResponseText],
     ['standalone archive debug traces are pruned on startup', testStandaloneArchiveDebugTracesArePrunedOnStartup],
+    ['built-in writing preset sends its ending once as a user message and omits retired rules', testWritingPresetEnding],
+    ['writing preset starts from a complete isolated template and reaches the main request', testWritingPresetTemplate],
+    ['writing preset validates imports and preserves external rules', testWritingPresetImport],
+    ['writing preset keeps history and input exactly once', testWritingPresetHistory],
     ['imported tavern preset drops unused top level fields', testImportedTavernPresetDropsUnusedTopLevelFields],
     ['standalone tavern preset library is slimmed on startup', testStandaloneTavernPresetLibraryIsSlimmedOnStartup],
     [

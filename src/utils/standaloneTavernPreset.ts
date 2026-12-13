@@ -19,6 +19,7 @@ export type StandaloneTavernPromptOrderItem = {
 export type StandaloneTavernPresetDocument = {
   prompts?: StandaloneTavernPromptDefinition[];
   prompt_order?: Array<{
+    character_id?: number | string;
     order?: StandaloneTavernPromptOrderItem[];
   }>;
 };
@@ -150,7 +151,7 @@ function createEmptyPresetLibrary(): StandaloneTavernPresetLibrary {
   };
 }
 
-function cloneTavernPresetDocument(document: StandaloneTavernPresetDocument): StandaloneTavernPresetDocument {
+export function cloneTavernPresetDocument(document: StandaloneTavernPresetDocument): StandaloneTavernPresetDocument {
   return JSON.parse(JSON.stringify(document)) as StandaloneTavernPresetDocument;
 }
 
@@ -244,8 +245,9 @@ export function loadStandaloneTavernPresetLibrary(): StandaloneTavernPresetLibra
   return createEmptyPresetLibrary();
 }
 
-export function getStandaloneTavernPresetLibraryItems(): StandaloneTavernPresetLibraryItem[] {
-  const library = loadStandaloneTavernPresetLibrary();
+export function getStandaloneTavernPresetLibraryItems(
+  library = loadStandaloneTavernPresetLibrary(),
+): StandaloneTavernPresetLibraryItem[] {
   return [
     createBuiltinStandaloneTavernPresetItem(),
     ...library.importedPresets.map(preset => ({
@@ -258,7 +260,7 @@ export function getStandaloneTavernPresetLibraryItems(): StandaloneTavernPresetL
 export function getActiveStandaloneTavernPresetItem(): StandaloneTavernPresetLibraryItem {
   const library = loadStandaloneTavernPresetLibrary();
   return (
-    getStandaloneTavernPresetLibraryItems().find(item => item.id === library.activePresetId) ??
+    getStandaloneTavernPresetLibraryItems(library).find(item => item.id === library.activePresetId) ??
     createBuiltinStandaloneTavernPresetItem()
   );
 }
@@ -274,33 +276,23 @@ export function getActiveStandaloneTavernPresetSourceName(): string {
 export function saveImportedStandaloneTavernPreset(input: {
   sourceName: string;
   document: StandaloneTavernPresetDocument;
+  activate?: boolean;
 }): ImportedStandaloneTavernPreset {
   const payload: ImportedStandaloneTavernPreset = {
     id: `imported:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
     sourceName: input.sourceName.trim() || '导入的酒馆预设.json',
     importedAt: new Date().toISOString(),
     // 只留提示词条目和排序表：原始预设里的 extensions 等字段我们从不读，白占几百 KB
-    document: slimStandaloneTavernPresetDocument(input.document),
+    document: cloneTavernPresetDocument(slimStandaloneTavernPresetDocument(input.document)),
   };
 
   const library = loadStandaloneTavernPresetLibrary();
   persistStandaloneTavernPresetLibrary({
-    activePresetId: library.activePresetId,
+    activePresetId: input.activate ? payload.id : library.activePresetId,
     importedPresets: [...library.importedPresets, payload],
   });
 
   return payload;
-}
-
-export function duplicateActiveStandaloneTavernPresetAsImported(): ImportedStandaloneTavernPreset {
-  const activePreset = getActiveStandaloneTavernPresetItem();
-  const baseName = activePreset.sourceName.replace(/\.json$/i, '').trim() || '酒馆预设';
-  const importedPreset = saveImportedStandaloneTavernPreset({
-    sourceName: `${baseName}-可编辑副本.json`,
-    document: cloneTavernPresetDocument(activePreset.document),
-  });
-  selectStandaloneTavernPreset(importedPreset.id);
-  return importedPreset;
 }
 
 export function updateImportedStandaloneTavernPreset(input: {
@@ -393,6 +385,13 @@ export function deleteImportedStandaloneTavernPreset(presetId: string): void {
   });
 }
 
+export function getTavernPromptOrder(document: StandaloneTavernPresetDocument) {
+  const groups = document.prompt_order;
+  if (!Array.isArray(groups)) return undefined;
+  const global = groups.find(group => String(group?.character_id) === '100001' && Array.isArray(group.order));
+  return (global ?? groups.find(group => Array.isArray(group?.order)))?.order;
+}
+
 export function resolveOrderedStandaloneTavernPrompts(
   presetDocument: StandaloneTavernPresetDocument = standaloneTavernPresetDocument,
 ): ResolvedStandaloneTavernPrompt[] {
@@ -400,15 +399,15 @@ export function resolveOrderedStandaloneTavernPrompts(
   const prompts = Array.isArray(presetDocument.prompts) ? presetDocument.prompts : [];
 
   prompts.forEach(prompt => {
-    if (typeof prompt.identifier === 'string' && prompt.identifier.trim()) {
+    if (typeof prompt?.identifier === 'string' && prompt.identifier.trim()) {
       promptMap.set(prompt.identifier, prompt);
     }
   });
 
-  const orderedItems = presetDocument.prompt_order?.[0]?.order;
+  const orderedItems = getTavernPromptOrder(presetDocument);
   if (!Array.isArray(orderedItems) || orderedItems.length === 0) {
     return prompts
-      .filter(prompt => Boolean(prompt.enabled))
+      .filter(prompt => Boolean(prompt?.enabled))
       .map<ResolvedStandaloneTavernPrompt>((prompt, index) => ({
         ...prompt,
         enabled: Boolean(prompt.enabled),

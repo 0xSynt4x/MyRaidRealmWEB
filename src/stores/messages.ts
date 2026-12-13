@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { Schema } from '../../schema/schema';
 import type { StandaloneAssistantDebugTrace } from '../utils/standaloneAiDebug';
+import { getDebugReplies, rememberDebugReplies } from '../utils/standaloneAiDebugHistory';
 import { formatMessageContentForDisplay } from '../utils/messageFormatting';
 import { normalizeRenderWindow } from './settings';
 import { useSettingsStore } from './settings';
@@ -132,6 +133,8 @@ interface MainReplyStreamingContext {
 export const useMessagesStore = defineStore('messages', () => {
   // ========== 状态 ==========
   const messages = ref<MessageRecord[]>([]);
+  const messageSessionId = ref('');
+  const debugReplies = computed(() => getDebugReplies(messageSessionId.value, messages.value));
   const isLoading = ref(false);
   const editingMessageId = ref<number | null>(null);
   const editingDraftContent = ref('');
@@ -319,6 +322,7 @@ export const useMessagesStore = defineStore('messages', () => {
     // 换存档 / 重载窗口时清掉落地信号：否则历史消息里恰好同号的那条会被当成「刚落地」，
     // 把旧提示词一股脑拉去出图。
     lastSettledMessageId.value = null;
+    rememberDebugReplies(runtimeMessages.session_id, normalizedRecords, true);
     persistStandaloneMessagesState();
     isLoading.value = false;
     console.info(`[MessagesStore] standalone 消息已加载 count=${messages.value.length}`);
@@ -351,13 +355,15 @@ export const useMessagesStore = defineStore('messages', () => {
 
   function persistStandaloneMessagesState() {
     const bootstrap = ensureStandaloneRuntimeBootstrapFromStores(loadStandaloneStatData());
-    commitStandaloneRuntimeStateFromStores({
+    const committed = commitStandaloneRuntimeStateFromStores({
       statData: bootstrap.session.stat_data,
       messages: {
         session_id: bootstrap.session.id,
         next_message_id: messages.value.reduce((max, item) => Math.max(max, item.message_id), -1) + 1,
         records: messages.value.map(item => ({
           ...item,
+          // 请求只在本机调试历史中落盘，避免随每次消息更新反复写入。
+          debug_trace: undefined,
           body_pages: item.body_pages ? item.body_pages.map(page => ({ ...page })) : undefined,
           body_page_index: item.body_pages && item.body_pages.length > 0 ? (item.body_page_index ?? 0) : undefined,
           action_options: item.action_options ?? [],
@@ -372,6 +378,7 @@ export const useMessagesStore = defineStore('messages', () => {
         })),
       },
     });
+    messageSessionId.value = committed.session.id;
   }
 
   function appendStandaloneMessage(record: Omit<MessageRecord, 'message_id'>): MessageRecord {
@@ -394,6 +401,7 @@ export const useMessagesStore = defineStore('messages', () => {
 
     messages.value = dedupeMessageRecords([...messages.value, nextRecord]);
     persistStandaloneMessagesState();
+    if (nextRecord.debug_trace) rememberDebugReplies(messageSessionId.value, [nextRecord]);
     console.info(`[MessagesStore] standalone 追加本地消息 message_id=${nextMessageId} role=${nextRecord.role}`);
     return nextRecord;
   }
@@ -847,6 +855,7 @@ export const useMessagesStore = defineStore('messages', () => {
     messages.value.splice(index, 1, nextRecord);
     console.info(`[MessagesStore] 局部更新消息 ${message_id}`);
     persistStandaloneMessagesState();
+    if (patch.debug_trace) rememberDebugReplies(messageSessionId.value, [nextRecord]);
   }
 
   /**
@@ -1116,6 +1125,7 @@ export const useMessagesStore = defineStore('messages', () => {
   return {
     // 状态
     messages,
+    debugReplies,
     visibleMessages,
     isLoading,
     editingMessageId,

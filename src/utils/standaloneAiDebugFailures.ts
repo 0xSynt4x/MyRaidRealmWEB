@@ -197,11 +197,13 @@ function writeFailureRecordsWithRetry(records: StandaloneAiDebugFailureRecord[])
   }
 }
 
-/**
- * 追加一条失败记录。
- *
- * 只写存储，**不碰 pinia** —— 面板打开/切换时自己重新读。
- */
+const failureListeners = new Set<() => void>();
+
+export function onDebugFailureAdded(listener: () => void) {
+  failureListeners.add(listener);
+  return () => { failureListeners.delete(listener); };
+}
+
 export function appendStandaloneAiDebugFailure(
   input: StandaloneAiDebugFailureInput,
 ): StandaloneAiDebugFailureRecord | null {
@@ -218,6 +220,7 @@ export function appendStandaloneAiDebugFailure(
     };
 
     writeFailureRecordsWithRetry(pushFailureRecord(loadStandaloneAiDebugFailures(), record));
+    failureListeners.forEach(listener => listener());
     return record;
   } catch (error) {
     console.warn('[AiDebugFailures] 记录失败请求出错:', error);

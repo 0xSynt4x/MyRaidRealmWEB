@@ -32,8 +32,24 @@ export type DebugRequestBodyView = {
   hasStructuredContent: boolean;
 };
 
-export function hasDebugTrace(message: MessageRecord | null | undefined) {
-  return Boolean(message?.debug_trace?.main_pass || resolvePreferredVariableDebugPass(message?.debug_trace));
+export type DebugPass = {
+  kind: 'main' | 'variable' | 'review' | 'revise' | 'lottery' | 'map';
+  trace: StandaloneAiDebugPassTrace;
+};
+
+export function debugPasses(message: Pick<MessageRecord, 'debug_trace' | 'lottery'>): DebugPass[] {
+  const trace = message.debug_trace;
+  const passes: DebugPass[] = [];
+  if (trace?.main_pass) passes.push({ kind: message.lottery ? 'lottery' : 'main', trace: trace.main_pass });
+  const variable = resolvePreferredVariableDebugPass(trace);
+  if (variable) passes.push({ kind: 'variable', trace: variable });
+  if (trace?.review_pass) passes.push({ kind: 'review', trace: trace.review_pass });
+  if (trace?.revise_pass) passes.push({ kind: 'revise', trace: trace.revise_pass });
+  return passes;
+}
+
+export function hasDebugTrace(message: Pick<MessageRecord, 'debug_trace'> | null | undefined) {
+  return !!message?.debug_trace && debugPasses(message).length > 0;
 }
 
 function prettyJson(value: unknown) {

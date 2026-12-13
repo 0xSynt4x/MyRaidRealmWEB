@@ -176,6 +176,16 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
       '修复图片预览遮挡与缩放',
     ],
   },
+  {
+    date: '261214',
+    items: [
+      '写作预设可复制和再次编辑',
+      '支持自定义文风、视角和字数',
+      '修复导入预设后丢失对话',
+      '调试台可筛选和复制请求',
+      '读档后可回查最近请求',
+    ],
+  },
 ];
 
 /** 全部更新日志，最新在最前 */

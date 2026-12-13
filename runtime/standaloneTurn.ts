@@ -611,10 +611,7 @@ function buildStandaloneOrderedMainMessages(input: {
 }): StandaloneProviderChatMessage[] {
   const orderedPrompts = resolveOrderedStandalonePresetPrompts();
   const messages: StandaloneProviderChatMessage[] = [];
-  let latestUserInjected = false;
-  let statDataInjected = false;
-  let worldbookInjected = false;
-  let priorSummaryInjected = false;
+  let historyInjected = false;
   let mainPresetBlock = '';
   const activeWorldbookPrompt = resolveStandaloneMainWorldbookPrompt(input.localContentBlocks);
   const priorSummaryBlock = buildStandalonePriorSummaryBlock({
@@ -624,6 +621,24 @@ function buildStandaloneOrderedMainMessages(input: {
     archivedUntilMessageId: input.archivedUntilMessageId,
     statData: input.statData,
   });
+
+  // 预设只决定历史放在哪里。缺少插入点时放在规则末尾，重复出现也只发送一次。
+  function appendHistory() {
+    if (historyInjected) return;
+    historyInjected = true;
+    messages.push({
+      role: 'user',
+      content: buildStandaloneCurrentStatDataBlock(input.snapshotStatData ?? input.statData, {
+        compact: input.compactSnapshot === true,
+      }),
+    });
+    if (activeWorldbookPrompt) messages.push({ role: 'user', content: activeWorldbookPrompt });
+    if (priorSummaryBlock) messages.push({ role: 'user', content: priorSummaryBlock });
+    messages.push(
+      ...resolveStandaloneRecentHistoryMessages({ messages: input.messages, latestUserMessage: input.latestUserMessage }),
+      resolveStandaloneLatestUserMessage(input.latestUserMessage),
+    );
+  }
 
   orderedPrompts.forEach(prompt => {
     if (!prompt.enabledInOrder || typeof prompt.identifier !== 'string') {
@@ -651,40 +666,7 @@ function buildStandaloneOrderedMainMessages(input: {
     }
 
     if (prompt.identifier === 'chatHistory') {
-      if (!statDataInjected) {
-        messages.push({
-          role: 'user',
-          content: buildStandaloneCurrentStatDataBlock(input.snapshotStatData ?? input.statData, {
-            compact: input.compactSnapshot === true,
-          }),
-        });
-        statDataInjected = true;
-      }
-
-      if (activeWorldbookPrompt && !worldbookInjected) {
-        messages.push({
-          role: 'user',
-          content: activeWorldbookPrompt,
-        });
-        worldbookInjected = true;
-      }
-
-      if (priorSummaryBlock && !priorSummaryInjected) {
-        messages.push({
-          role: 'user',
-          content: priorSummaryBlock,
-        });
-        priorSummaryInjected = true;
-      }
-
-      messages.push(
-        ...resolveStandaloneRecentHistoryMessages({
-          messages: input.messages,
-          latestUserMessage: input.latestUserMessage,
-        }),
-      );
-      messages.push(resolveStandaloneLatestUserMessage(input.latestUserMessage));
-      latestUserInjected = true;
+      appendHistory();
       return;
     }
 
@@ -716,35 +698,7 @@ function buildStandaloneOrderedMainMessages(input: {
     content: buildStandaloneMainProtocolBlock(input.localContentBlocks, mainPresetBlock),
   });
 
-  if (!statDataInjected) {
-    messages.push({
-      role: 'user',
-      content: buildStandaloneCurrentStatDataBlock(input.snapshotStatData ?? input.statData, {
-        compact: input.compactSnapshot === true,
-      }),
-    });
-    statDataInjected = true;
-  }
-
-  if (activeWorldbookPrompt && !worldbookInjected) {
-    messages.push({
-      role: 'user',
-      content: activeWorldbookPrompt,
-    });
-    worldbookInjected = true;
-  }
-
-  if (priorSummaryBlock && !priorSummaryInjected) {
-    messages.push({
-      role: 'user',
-      content: priorSummaryBlock,
-    });
-    priorSummaryInjected = true;
-  }
-
-  if (!latestUserInjected) {
-    messages.push(resolveStandaloneLatestUserMessage(input.latestUserMessage));
-  }
+  appendHistory();
 
   // 玩家在发送栏写的正文附加要求：单独成条排在玩家输入之后。
   // 不写进消息记录，所以不会变成下一轮的历史。

@@ -18,6 +18,7 @@ import {
   restoreStandaloneRuntimeState,
 } from './standaloneRuntime';
 import { hasCompleteStandaloneApiConfig } from './standaloneProviderApi';
+import { rememberDebugReplies } from './standaloneAiDebugHistory';
 import {
   StandaloneRuntimeMessageRecordSchema,
   StandaloneRuntimeSessionSchema,
@@ -461,6 +462,9 @@ function applyStandaloneArchivePayloadToStores(payload: StandaloneArchiveFile): 
   });
   const restoredMessages = buildStandaloneRuntimeMessagesFromArchivePayload(payload);
 
+  // 升级后直接从首页继续游戏时，旧的运行消息可能尚未被消息列表加载。
+  const previous = loadStandaloneRuntimeMessages();
+  if (previous) rememberDebugReplies(previous.session_id, previous.records, true);
   restoreStandaloneRuntimeState({
     session: restoredSession,
     messages: restoredMessages,
