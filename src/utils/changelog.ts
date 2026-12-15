@@ -187,6 +187,7 @@ const CHANGELOG_SOURCE: ReadonlyArray<{ date: string; items: readonly string[] }
     ],
   },
   { date: '261215', items: ['地图新增山谷与河流', '聚落和室内布局更丰富', '地图人员标记更准确'] },
+  { date: '261216', items: ['地图点击可进入末级场景'] },
 ];
 
 /** 全部更新日志，最新在最前 */

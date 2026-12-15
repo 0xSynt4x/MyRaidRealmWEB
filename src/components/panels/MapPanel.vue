@@ -618,16 +618,14 @@ function openNode(nodeId: string) {
   resetView();
 }
 
-/** 地图上点击末级地点时先在原图上选中，便于对照详情。 */
+/** 进入子地点的场景；自视图内点击自身时保留当前层以查看详情。 */
 function enterOrSelect(nodeId: string) {
-  const node = tree.value.节点映射.get(nodeId);
-
-  if (node?.子节点.length) {
-    openNode(nodeId);
+  if (nodeId === viewNode.value?.id) {
+    selectedId.value = nodeId;
     return;
   }
 
-  selectedId.value = nodeId;
+  openNode(nodeId);
 }
 
 // 位移单位为视口宽/高，画布与点击区域共用这一个平面。

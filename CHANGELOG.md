@@ -9,6 +9,12 @@ Git hashes and commit numbers are not release versions.
 
 ## [Unreleased]
 
+## [1.35.1] - 2026-12-16
+
+### Fixed
+
+- 地图上点击末级地点会进入对应场景，与地点索引使用相同的导航行为。
+
 ## [1.35.0] - 2026-12-15
 
 ### Changed
