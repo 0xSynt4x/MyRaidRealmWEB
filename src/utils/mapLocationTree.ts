@@ -285,7 +285,7 @@ export function getMapSiblings(tree: MapTree, nodeId: string): MapTreeNode[] {
   return parent ? parent.子节点 : [target];
 }
 
-/** 按名称找节点，支持「一方包含另一方」的宽松匹配（NPC 位置文本常常带修饰语）。 */
+/** 先认完整地名，再从「沈家宅·上房」等地址的末端找最具体的地点。 */
 export function findMapNodeByName(tree: MapTree, name: string): MapTreeNode | null {
   const target = String(name ?? '').trim();
 
@@ -308,24 +308,21 @@ export function findMapNodeByName(tree: MapTree, name: string): MapTreeNode | nu
     }
   }
 
-  // 宽松命中：一方长度 ≥2 且被另一方包含。先找最长的候选，避免「东街」命中「东街口」
-  let best: MapTreeNode | null = null;
-
-  for (const node of tree.节点列表) {
-    const candidate = node.名称.replace(/\s+/g, '').toLowerCase();
-
-    if (candidate.length < 2 && normalized.length < 2) {
-      continue;
-    }
-
-    if (candidate.includes(normalized) || normalized.includes(candidate)) {
-      if (!best || node.名称.length > best.名称.length) {
+  for (const part of normalized.split(/[·>＞/\\|,，、;；]+/u).reverse()) {
+    if (!part) continue;
+    let best: MapTreeNode | null = null;
+    for (const node of tree.节点列表) {
+      const candidate = node.名称.replace(/\s+/g, '').toLowerCase();
+      if (candidate === part) return node;
+      // 允许「客栈门前」命中「客栈」，但不能从「客栈」猜出某一家具体客栈。
+      if (candidate.length >= 2 && part.includes(candidate) && (!best || node.名称.length > best.名称.length)) {
         best = node;
       }
     }
+    if (best) return best;
   }
 
-  return best;
+  return null;
 }
 
 const MAP_DATA_BLOCK_REGEX = /<地图数据>([\s\S]*?)<\/地图数据>/i;

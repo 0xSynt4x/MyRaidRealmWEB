@@ -4,18 +4,10 @@
  * 模型只给「谁属于谁」，这里负责「谁画在哪」。全部结果由名称哈希决定，
  * 因此同一份地点数据每次渲染都长一样，刷新不会乱跳。
  *
- * 摆位分两步：先按层级栅格 + 哈希摆一版，再跑重叠松弛（撞一起的沿最小
- * 平移方向各退一半），保证任何面积下建筑两两不压。路网分三种：房间层
- * 无路、聚落层走行 / 列之间的空隙中线、其余走绕建筑的 A* 寻路 ——
- * 三种都不会从建筑面上压过去。
+ * 室外地点用稳定的自然簇分布，再做重叠松弛；房间仍按规整平面布局。
+ * 路网绕建筑寻路，河床沿地点之间的空地穿行。
  */
-import {
-  MAP_LEVEL_DEPTH,
-  MAP_LEVEL_GRID,
-  stableHash,
-  type MapLevel,
-  type MapTreeNode,
-} from './mapLocationTree';
+import { MAP_LEVEL_DEPTH, MAP_LEVEL_GRID, stableHash, type MapLevel, type MapTreeNode } from './mapLocationTree';
 
 export type MapPoint = { x: number; y: number };
 
@@ -62,9 +54,7 @@ export type MapScene = {
   footprints: MapFootprint[];
   roads: MapRoad[];
   people: MapPerson[];
-  /** 野外 / 郊野层的等高线装饰 */
-  contours: MapPoint[][];
-  /** 水体装饰（多边形） */
+  /** 河床多边形：一岸顺流、对岸逆流，首尾向内一一配对。 */
   water: MapPoint[][];
   /** 本层一个子节点都没有 */
   isEmpty: boolean;
@@ -76,8 +66,8 @@ export type MapScene = {
 export type MapPersonSource = {
   id: string;
   name: string;
-  /** 自由文本位置，用来跟节点名做匹配 */
-  positionText: string;
+  /** 已解析的本层地点或直接子节点，避免在局部地图里再次猜测位置。 */
+  nodeId: string;
   isPlayer: boolean;
   isPresent: boolean;
 };
@@ -89,54 +79,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-/** 归一化文本：去所有空白 + 转小写。位置匹配的通用口径。 */
-function normalizeText(value: string): string {
-  return String(value ?? '')
-    .trim()
-    .replace(/\s+/g, '')
-    .toLowerCase();
-}
-
-/** 两个位置文本是否互相命中：相等，或一方长度 ≥2 且被另一方包含。 */
-function textHits(left: string, right: string): boolean {
-  const a = normalizeText(left);
-  const b = normalizeText(right);
-
-  if (!a || !b) {
-    return false;
-  }
-
-  if (a === b) {
-    return true;
-  }
-
-  if (a.length >= 2 && b.includes(a)) {
-    return true;
-  }
-
-  return b.length >= 2 && a.includes(b);
-}
-
-/**
- * 把人物位置文本拆成候选片段：原文 + 按层级分隔符切分。
- * 存档里常见写法是「中原 > 青石镇 > 悦来客栈」，拆开才好逐段比对。
- */
-function splitPositionText(value: string): string[] {
-  const raw = String(value ?? '').trim();
-
-  if (!raw) {
-    return [];
-  }
-
-  const parts = raw
-    .split(/[>＞/\\|,，、;；]+/u)
-    .map(part => part.trim())
-    .filter(Boolean);
-
-  return [raw, ...parts];
-}
-
-/** 判断某层是否「野外 / 郊野」：名字带这些字就加等高线与水体装饰。 */
+/** 野外 / 郊野层使用通行主路。 */
 function isWildernessLevel(name: string, level: MapLevel): boolean {
   if (level === '建筑' || level === '房间') {
     return false;
@@ -260,12 +203,8 @@ function relaxBoxes(boxes: MapBox[], gridWidth: number, gridHeight: number, gap:
 }
 
 /**
- * 摆位：把 n 个节点放进网格，当前节点排在最前。
- *
- * 分格 → 重叠松弛。松弛迭代保证「两两不压」：撞一起的沿最小平移方向各退一半，
- * 一轮推不开就按比例整体缩窗（5 档），直到没有重叠为止。
- * 盒子之间留的间隙随层级变化：房间缝最窄（一层能容纳更多间），
- * 建筑 / 街区留出街巷宽度，其它层级取中间值。
+ * 室外地点按稳定哈希落入几个自然簇，再把相撞的地点向空地松开。
+ * 房间仍保留规整的平面布局，盒子之间的间隙随层级变化。
  */
 function layoutFootprints(
   nodes: MapTreeNode[],
@@ -280,17 +219,8 @@ function layoutFootprints(
     return [];
   }
 
-  // 当前玩家所在的那个节点排最前，其余按稳定哈希排 —— 顺序稳定，位置才稳定
-  const ordered = [...nodes].sort((left, right) => {
-    const leftCurrent = left.id === currentNodeId ? 0 : 1;
-    const rightCurrent = right.id === currentNodeId ? 0 : 1;
-
-    if (leftCurrent !== rightCurrent) {
-      return leftCurrent - rightCurrent;
-    }
-
-    return stableHash(left.id) - stableHash(right.id);
-  });
+  // 玩家移动只更新高亮，不参与排序和布局种子。
+  const ordered = [...nodes].sort((left, right) => stableHash(left.id) - stableHash(right.id));
 
   const usableWidth = gridWidth - 2;
   const usableHeight = gridHeight - 2;
@@ -300,38 +230,83 @@ function layoutFootprints(
   const cellWidth = usableWidth / cols;
   const cellHeight = usableHeight / rows;
 
-  // 房间铺满、留窄缝；建筑留出街巷宽度
   const isRoom = childLevel === '房间';
+  const clusterCount = count >= 8 ? 3 : count >= 4 ? 2 : 1;
+  const layoutSeed = stableHash(ordered[0]!.id);
+  const phase = ((layoutSeed & 0xff) / 0xff) * Math.PI * 2;
+  const clusterCenters = Array.from({ length: clusterCount }, (_, index) => {
+    if (clusterCount === 1) {
+      return { x: 0.5, y: 0.5 };
+    }
 
-  // 先按格子中心摆一版，再松弛解算
-  const boxes: MapBox[] = ordered.map((node, index) => {
-    const col = index % cols;
-    const row = Math.floor(index / cols);
+    if (clusterCount === 2) {
+      const centers =
+        (layoutSeed & 0x100) !== 0
+          ? [
+              { x: 0.34, y: 0.34 },
+              { x: 0.68, y: 0.68 },
+            ]
+          : [
+              { x: 0.68, y: 0.34 },
+              { x: 0.32, y: 0.68 },
+            ];
 
+      return centers[index]!;
+    }
+
+    const angle = phase + index * ((Math.PI * 2) / 3) - Math.PI / 2;
     return {
-      x: 1 + cellWidth * col,
-      y: 1 + cellHeight * row,
-      width: cellWidth,
-      height: cellHeight,
-      cx: 1 + cellWidth * (col + 0.5),
-      cy: 1 + cellHeight * (row + 0.5),
+      x: 0.5 + Math.cos(angle) * 0.2,
+      y: 0.5 + Math.sin(angle) * 0.2,
     };
   });
 
-  // 平面占比：盒子在小格里也能留出缝，不会把整格塞满
-  const ratios = { width: isRoom ? 0.62 : 0.5, height: isRoom ? 0.58 : 0.5 };
-  let gap = isRoom ? 0.22 : LEVEL_GAPS[childLevel];
+  const boxes: MapBox[] = ordered.map((node, index) => {
+    const hash = stableHash(node.id);
+    const clusterIndex = index % clusterCount;
+    const slot = Math.floor(index / clusterCount);
+    const slotsInCluster = Math.ceil((count - clusterIndex) / clusterCount);
+    const angle = slot * 2.399963 + (((hash >>> 8) & 0xff) / 0xff) * 0.9 + phase;
+    const radius = slotsInCluster <= 1 ? 0 : 0.08 + Math.sqrt((slot + 0.5) / slotsInCluster) * 0.2;
+    const center = clusterCenters[clusterIndex]!;
+    const normalizedX = clamp(center.x + Math.cos(angle) * radius, 0.08, 0.92);
+    const normalizedY = clamp(center.y + Math.sin(angle) * radius * 0.78, 0.08, 0.92);
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    const cx = isRoom && count > 1 ? 1 + cellWidth * (col + 0.5) : normalizedX * gridWidth;
+    const cy = isRoom ? 1 + cellHeight * (row + 0.5) : normalizedY * gridHeight;
+
+    return {
+      x: cx - cellWidth / 2,
+      y: cy - cellHeight / 2,
+      width: cellWidth,
+      height: cellHeight,
+      cx,
+      cy,
+    };
+  });
+  const naturalCenters = boxes.map(box => ({ x: box.cx, y: box.cy }));
+
+  // 房间铺满房间格；室外地点收窄成地块，给道路和林地留下空间。
+  const ratios = { width: isRoom ? 0.62 : 0.43, height: isRoom ? 0.58 : 0.42 };
+  let gap = isRoom ? 0.22 : LEVEL_GAPS[childLevel] * 0.72;
 
   // 正常宽度下推不开的才缩窗，且最多缩到比 1 个原盒还小为止
   for (const scale of [1, 0.95, 0.9, 0.85, 0.8]) {
-    for (const box of boxes) {
-      const w = cellWidth * ratios.width * scale;
-      const h = cellHeight * ratios.height * scale;
-      box.width = Math.max(1.2, w);
-      box.height = Math.max(1.2, h);
-      box.cx += (cellWidth - box.width) / 2;
-      box.cy += (cellHeight - box.height) / 2;
-    }
+    boxes.forEach((box, index) => {
+      const node = ordered[index]!;
+      const hash = stableHash(node.id);
+      const center = naturalCenters[index]!;
+      const widthVariation = 0.78 + ((hash & 0xff) / 0xff) * 0.42;
+      const heightVariation = 0.76 + (((hash >>> 8) & 0xff) / 0xff) * 0.46;
+      const w = cellWidth * ratios.width * widthVariation * scale;
+      const h = cellHeight * ratios.height * heightVariation * scale;
+      box.width = Math.max(0.9, w);
+      box.height = Math.max(0.9, h);
+      box.cx = center.x;
+      box.cy = center.y;
+      clampBox(box, gridWidth, gridHeight);
+    });
 
     relaxBoxes(boxes, gridWidth, gridHeight, gap);
 
@@ -345,13 +320,13 @@ function layoutFootprints(
   return boxes.map((box, index) => {
     const node = ordered[index]!;
 
-    // 入口开在朝向地图中心的那条边上，道路看起来是往里收的
-    const towardCenter = box.cx < gridWidth / 2 ? 'left' : 'right';
-
-    const 入口: MapPoint =
-      towardCenter === 'left'
-        ? { x: box.x, y: box.cy }
-        : { x: box.x + box.width, y: box.cy };
+    const entranceSide = stableHash(`${node.id}:entrance`) % 4;
+    const 入口: MapPoint = [
+      { x: box.x, y: box.cy },
+      { x: box.x + box.width, y: box.cy },
+      { x: box.cx, y: box.y },
+      { x: box.cx, y: box.y + box.height },
+    ][entranceSide]!;
 
     return {
       id: node.id,
@@ -368,94 +343,15 @@ function layoutFootprints(
   });
 }
 
-/**
- * 聚落路网：给「本层是建筑」的情况生成横纵街巷。
- *
- * 横街走相邻两行建筑之间的空地中线、纵街走相邻两列之间的空地中线 ——
- * 不是取建筑的行 / 列中心（那正好从房子上压过去）。提取一段段连续空隙，
- * 每段空隙取中点，街从格子之间穿过。
- */
-function buildSettlementRoads(
-  footprints: MapFootprint[],
-  gridWidth: number,
-  gridHeight: number,
-): MapRoad[] {
-  if (footprints.length < 4) {
-    return buildMainRoad(footprints, gridWidth, gridHeight, '通行主路');
-  }
-
-  const roads: MapRoad[] = [];
-
-  // 横向街巷：取相邻行之间的空隙中线。空隙宽度必须够一条街（≥0.5），否则不画
-  const rowGaps = spanGaps(
-    footprints.map(item => [item.y, item.y + item.height] as [number, number]),
-    gridHeight,
-  );
-  rowGaps.forEach((mid, index) => {
-    roads.push({
-      id: `road-row-${index}`,
-      name: index === 0 ? '主街' : `横巷${String(index).padStart(2, '0')}`,
-      kind: index === 0 ? '街' : '巷',
-      points: [
-        { x: 0.6, y: mid },
-        { x: gridWidth - 0.6, y: mid },
-      ],
-    });
-  });
-
-  const colGaps = spanGaps(
-    footprints.map(item => [item.x, item.x + item.width] as [number, number]),
-    gridWidth,
-  );
-  colGaps.slice(0, 3).forEach((mid, index) => {
-    roads.push({
-      id: `road-col-${index}`,
-      name: index === 0 ? '纵街' : `纵巷${String(index).padStart(2, '0')}`,
-      kind: index === 0 ? '街' : '巷',
-      points: [
-        { x: mid, y: 0.6 },
-        { x: mid, y: gridHeight - 0.6 },
-      ],
-    });
-  });
-
-  return roads;
-}
-
-/**
- * 取一串区间之间的空隙，返回每段空隙的中点（只留够宽的，缝太窄的不算路）。
- *
- * 区间边界带 inflate 外扩一点，避免街紧贴房子皮 —— 看着像压上去。
- */
-function spanGaps(ranges: [number, number][], limit: number, inflate = 0.35): number[] {
-  if (!ranges.length) {
-    return [];
-  }
-
-  const sorted = [...ranges].sort((left, right) => left[0] - right[0]);
-  const mids: number[] = [];
-  let cursor = 0;
-
-  for (const [start, end] of sorted) {
-    if (start - cursor >= 0.5) {
-      mids.push((cursor + start) / 2);
-    }
-
-    cursor = Math.max(cursor, end);
-  }
-
-  if (limit - cursor >= 0.5) {
-    mids.push((cursor + limit) / 2);
-  }
-
-  return mids.filter(mid => mid > inflate && mid < limit - inflate);
+/** 聚落路网：一条绕过屋舍的曲折主街，再由门口小径接入。 */
+function buildSettlementRoads(footprints: MapFootprint[], gridWidth: number, gridHeight: number): MapRoad[] {
+  return buildMainRoad(footprints, gridWidth, gridHeight, '主街');
 }
 
 /**
  * 绕障碍寻路：在网格上跑 A*，建筑面是不可通行的障碍。
  *
- * 网眼尺寸固定 0.5 格，够细；障碍按「面外扩一点」处理，出来的路线会自然地
- * 从建筑旁边绕开而不是贴皮。出的线是四向折线，观感接近手画的巷子。
+ * 网眼尺寸固定 0.5 格；障碍外扩 0.52 格，为宽圆角和道路描边留出空间。
  */
 function routeAroundBoxes(
   start: MapPoint,
@@ -470,13 +366,11 @@ function routeAroundBoxes(
 
   const blocked = new Set<number>();
   for (const box of boxes) {
-    // pad 只向外扩很小一点（0.2 格），用途是别让路紧贴房皮。
-    // 外扩太多会把门连同门口那圈一起封住，路就出不去 ——
-    // 剩下的距离感交给「门那一格单独放开」来保证。
-    const minX = Math.floor((box.x - 0.2) / cell);
-    const maxX = Math.ceil((box.x + box.width + 0.2) / cell);
-    const minY = Math.floor((box.y - 0.2) / cell);
-    const maxY = Math.ceil((box.y + box.height + 0.2) / cell);
+    // 留出外描边和圆角需要的净空，绕开屋舍边线。
+    const minX = Math.floor((box.x - 0.52) / cell);
+    const maxX = Math.ceil((box.x + box.width + 0.52) / cell);
+    const minY = Math.floor((box.y - 0.52) / cell);
+    const maxY = Math.ceil((box.y + box.height + 0.52) / cell);
 
     for (let y = minY; y <= maxY; y += 1) {
       for (let x = minX; x <= maxX; x += 1) {
@@ -500,10 +394,10 @@ function routeAroundBoxes(
     blocked.delete(doorY * cols + doorX);
 
     // 门在左右边 → 门口那一行左右各留一格；门在上下边 → 那一列上下各留一格
-    const minX = Math.floor((box.x - 0.2) / cell);
-    const maxX = Math.ceil((box.x + box.width + 0.2) / cell);
-    const minY = Math.floor((box.y - 0.2) / cell);
-    const maxY = Math.ceil((box.y + box.height + 0.2) / cell);
+    const minX = Math.floor((box.x - 0.52) / cell);
+    const maxX = Math.ceil((box.x + box.width + 0.52) / cell);
+    const minY = Math.floor((box.y - 0.52) / cell);
+    const maxY = Math.ceil((box.y + box.height + 0.52) / cell);
     const leftGap = doorX - minX;
     const rightGap = maxX - doorX;
     const topGap = doorY - minY;
@@ -591,7 +485,12 @@ function routeAroundBoxes(
   // 没被占住的格子全放开，至少让路出得去，形状难看点但不穿房。
   // 但只在「真的出不去」时才兜 —— 平时放开会让路抄房子的近道。
   const rescue = (cell: { x: number; y: number }) => {
-    const neighbours = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+    const neighbours = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]
       .filter(([dx, dy]) => cell.x + dx >= 0 && cell.y + dy >= 0 && cell.x + dx < cols && cell.y + dy < rows)
       .map(([dx, dy]) => key(cell.x + dx, cell.y + dy))
       .filter(ck => !blocked.has(ck));
@@ -600,7 +499,12 @@ function routeAroundBoxes(
       return;
     }
 
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
       if (cell.x + dx < 0 || cell.y + dy < 0 || cell.x + dx >= cols || cell.y + dy >= rows) {
         continue;
       }
@@ -672,7 +576,12 @@ function routeAroundBoxes(
       }
 
       // 换向多花半步代价，出的线少走「奇怪的斜插」
-      const turnPenalty = current.from === -1 ? 0 : (dx !== current.x - (current.from % cols) || dy !== current.y - Math.floor(current.from / cols)) ? 0.4 : 0;
+      const turnPenalty =
+        current.from === -1
+          ? 0
+          : dx !== current.x - (current.from % cols) || dy !== current.y - Math.floor(current.from / cols)
+            ? 0.4
+            : 0;
       const cost = (costSoFar.get(currentKey) ?? 0) + 1 + turnPenalty;
       const known = costSoFar.get(nKey);
 
@@ -730,7 +639,7 @@ function outwardStep(item: MapFootprint, gridWidth: number, gridHeight: number):
   const top = Math.abs(入口.y - item.y);
   const bottom = Math.abs(item.y + item.height - 入口.y);
   const nearest = Math.min(left, right, top, bottom);
-  // pad 是 0.45 格，退得比它远一点，出门那一步才真的离开了影响圈
+  // pad 是 0.52 格；出门步长 0.6 格，留出寻路净空。
   const 步长 = 0.6;
 
   if (nearest === left) {
@@ -758,12 +667,7 @@ function outwardStep(item: MapFootprint, gridWidth: number, gridHeight: number):
  * 野外层要的就是这个效果 —— 一条土路蜿蜒而过，两侧散着庙、亭、驿站。
  * 没有任何建筑时给一条四点折线，避免地图空得像张白纸。
  */
-function buildMainRoad(
-  footprints: MapFootprint[],
-  gridWidth: number,
-  gridHeight: number,
-  name: string,
-): MapRoad[] {
+function buildMainRoad(footprints: MapFootprint[], gridWidth: number, gridHeight: number, name: string): MapRoad[] {
   if (footprints.length === 0) {
     const hash = stableHash(name);
     const baseY = gridHeight * 0.55;
@@ -774,10 +678,10 @@ function buildMainRoad(
         name,
         kind: '小径',
         points: [
-          { x: 0.6, y: baseY + (((hash >> 3) % 12) - 6) / 24 * gridHeight },
-          { x: gridWidth * 0.35, y: baseY + (((hash >> 7) % 12) - 6) / 20 * gridHeight },
-          { x: gridWidth * 0.68, y: baseY + (((hash >> 11) % 12) - 6) / 20 * gridHeight },
-          { x: gridWidth - 0.6, y: baseY + (((hash >> 15) % 12) - 6) / 24 * gridHeight },
+          { x: 0.6, y: baseY + ((((hash >> 3) % 12) - 6) / 24) * gridHeight },
+          { x: gridWidth * 0.35, y: baseY + ((((hash >> 7) % 12) - 6) / 20) * gridHeight },
+          { x: gridWidth * 0.68, y: baseY + ((((hash >> 11) % 12) - 6) / 20) * gridHeight },
+          { x: gridWidth - 0.6, y: baseY + ((((hash >> 15) % 12) - 6) / 24) * gridHeight },
         ],
       },
     ];
@@ -943,11 +847,9 @@ function buildAccessRoads(
     // 两点允许贴）。真压上去了就整段丢弃 —— 宁可不画这条小径，
     // 也不能让它穿房。这是最后一道闸，前面所有寻路技巧的兜底。
     const hitsAny = boxes.some(other =>
-      samplePoints(points).some(point =>
-        point.x > other.x
-        && point.x < other.x + other.width
-        && point.y > other.y
-        && point.y < other.y + other.height
+      samplePoints(points).some(
+        point =>
+          point.x > other.x && point.x < other.x + other.width && point.y > other.y && point.y < other.y + other.height,
       ),
     );
 
@@ -966,58 +868,120 @@ function buildAccessRoads(
   return result;
 }
 
-/** 等高线装饰：两段正弦叠加，虚线描边，只做氛围。 */
-function buildContours(gridWidth: number, gridHeight: number, seed: string): MapPoint[][] {
-  const hash = stableHash(seed);
-  const lines: MapPoint[][] = [];
-  const count = 3 + (hash % 3);
-  const samples = 17;
+/** 沿水流方向逐格推进，每半格一条候选通道。记录到达各通道的最低代价，允许提前绕开下游的障碍。 */
+function riverCourse(length: number, span: number, boxes: MapBox[], seed: string): number[] {
+  const bends = 5 + (stableHash(seed) % 4);
+  const targets = Array.from({ length: bends + 1 }, (_, i) => {
+    const offset = stableHash(`${i}:bend:${seed}`) / 0xffffffff - 0.5;
+    return span / 2 + offset * Math.min(span * 0.8, length * 0.65);
+  });
+  let costs = new Float64Array(span * 2 + 1);
+  const steps: Int16Array[] = [];
 
-  for (let line = 0; line < count; line += 1) {
-    const points: MapPoint[] = [];
-    const amplitude = gridHeight * (0.05 + (line % 3) * 0.02);
-    const baseY = gridHeight * (0.2 + line * 0.22);
-    const phase = ((hash >> (line * 3)) % 10) / 3;
+  for (let x = -2; x <= length + 2; x += 1) {
+    const t = ((x + 2) * bends) / (length + 4);
+    const i = Math.min(Math.floor(t), bends - 1);
+    const target = targets[i]! + (targets[i + 1]! - targets[i]!) * (t - i);
+    // 给后面的圆角平滑留出提前转弯的距离，避免河心切进地点拐角。
+    const nearby = boxes.filter(box => x >= box.x - 2.5 && x <= box.x + box.width + 2.5);
+    const previous = new Int16Array(costs.length);
+    const next = new Float64Array(costs.length).fill(Infinity);
 
-    for (let index = 0; index < samples; index += 1) {
-      const t = index / (samples - 1);
-      const x = t * gridWidth;
-      const wave =
-        Math.sin(t * Math.PI * 2 + phase) * amplitude +
-        Math.sin(t * Math.PI * 5 + phase * 1.7) * amplitude * 0.35;
-      points.push({ x, y: Math.min(Math.max(baseY + wave, 0.8), gridHeight - 0.8) });
+    for (let lane = 0; lane < costs.length; lane += 1) {
+      const y = lane / 2;
+      let gap = Math.min(y, span - y);
+      for (const box of nearby) gap = Math.min(gap, Math.abs(y - box.cy) - box.height / 2);
+      if (gap < 0.65) continue;
+
+      const penalty = 0.08 * (y - target) ** 2 + 0.6 / (gap * gap);
+      for (let from = Math.max(0, lane - 3); from <= Math.min(costs.length - 1, lane + 3); from += 1) {
+        const cost = costs[from]! + penalty + 0.09 * (lane - from) ** 2;
+        if (cost < next[lane]!) {
+          next[lane] = cost;
+          previous[lane] = from;
+        }
+      }
     }
-
-    lines.push(points);
+    steps.push(previous);
+    costs = next;
   }
 
-  return lines;
+  const best = Math.min(...costs);
+  if (!Number.isFinite(best)) return [];
+  let lane = costs.indexOf(best);
+  const course = steps.reverse().map(step => {
+    const y = lane / 2;
+    lane = step[lane]!;
+    return y;
+  });
+  return course.reverse();
 }
 
-/** 水体装饰：一块不规则的闭合多边形，放在地图一角。 */
-function buildWater(gridWidth: number, gridHeight: number, seed: string): MapPoint[][] {
-  const hash = stableHash(seed);
-  const centerX = gridWidth * (0.2 + ((hash % 40) / 100));
-  const centerY = gridHeight * (0.62 + (((hash >> 6) % 25) / 100));
-  const radiusX = gridWidth * 0.13;
-  const radiusY = gridHeight * 0.11;
-  const points: MapPoint[] = [];
+/** 横、纵各找一条河谷。统一沿 x 推进，优先选穿过腹地、能容下宽浅河湾的方向。 */
+function buildWater(gridWidth: number, gridHeight: number, seed: string, footprints: MapFootprint[]): MapPoint[][] {
+  const boxes = toBoxes(footprints);
+  const scale = Math.min(gridWidth, gridHeight);
+  let best: MapPoint[] = [];
+  let bestScore = -Infinity;
 
-  for (let index = 0; index < 12; index += 1) {
-    const angle = (index / 12) * Math.PI * 2;
-    const wobble = 0.75 + (((hash >> index) % 10) / 20);
+  for (const vertical of [false, true]) {
+    const length = vertical ? gridHeight : gridWidth;
+    const span = vertical ? gridWidth : gridHeight;
+    const obstacles = vertical
+      ? boxes.map(({ x, y, width, height, cx, cy }) => ({ x: y, y: x, width: height, height: width, cx: cy, cy: cx }))
+      : boxes;
+    const key = `${seed}:${vertical}`;
+    let course = riverCourse(length, span, obstacles, key);
+    if (!course.length) continue;
 
-    points.push({
-      x: centerX + Math.cos(angle) * radiusX * wobble,
-      y: centerY + Math.sin(angle) * radiusY * wobble,
+    // 先消去半格量化的台阶，再细分圆角。等距断面保持两岸顺序，弯道也不会翻折。
+    for (let pass = 0; pass < 3; pass += 1) {
+      course = course.map((y, i) => ((course[i - 1] ?? y) + 2 * y + (course[i + 1] ?? y)) / 4);
+    }
+    const line = course.flatMap((y, i) => [(3 * y + (course[i - 1] ?? y)) / 4, (3 * y + (course[i + 1] ?? y)) / 4]);
+    const pool = length * (0.2 + (stableHash(`pool:${key}`) / 0xffffffff) * 0.6);
+    const widths = line.map((y, i) => {
+      const x = i / 2 - 2.25;
+      const slope = (line[i + 1] ?? y) - (line[i - 1] ?? y);
+      const bay = Math.exp(-(((x - pool) / (scale * 0.12)) ** 2));
+      return scale * (0.021 * Math.hypot(1, slope) + 0.032 * bay);
     });
+
+    // 每段的两个断面必须在障碍同侧。用整段最小净空限制两端半宽，给描边和平滑留余量。
+    for (let i = 1; i < line.length; i += 1) {
+      const x = i / 2 - 2.25;
+      const low = Math.min(line[i - 1]!, line[i]!);
+      const high = Math.max(line[i - 1]!, line[i]!);
+      let gap = Math.min(low, span - high);
+      for (const box of obstacles) {
+        if (x < box.x - 0.3 || x - 0.5 > box.x + box.width + 0.3) continue;
+        gap = Math.min(gap, Math.max(box.y - high, low - box.y - box.height));
+      }
+      widths[i - 1] = Math.min(widths[i - 1]!, gap - 0.3);
+      widths[i] = Math.min(widths[i]!, gap - 0.3);
+    }
+    if (Math.min(...widths) < 0.14) continue;
+
+    // 狭口前后逐渐收窄，避免河岸突然凹进去。
+    for (let i = 1; i < widths.length; i += 1) widths[i] = Math.min(widths[i]!, widths[i - 1]! + 0.11);
+    for (let i = widths.length - 2; i >= 0; i -= 1) widths[i] = Math.min(widths[i]!, widths[i + 1]! + 0.11);
+    const score = line.reduce((sum, y, i) => sum + widths[i]! / scale - (y / span - 0.5) ** 2, 0) / line.length;
+    if (score <= bestScore) continue;
+    bestScore = score;
+    const bank = (side: number) =>
+      line.map((y, i) => {
+        const x = i / 2 - 2.25;
+        const edge = y + side * widths[i]!;
+        return vertical ? { x: edge, y: x } : { x, y: edge };
+      });
+    best = [...bank(1), ...bank(-1).reverse()];
   }
 
-  return [points];
+  return best.length ? [best] : [];
 }
 
 /**
- * 人物落点：先按位置文本匹配节点，命中的贴着那个面的外圈站。
+ * 人物落点：仅接收本层及画面中的地点。房间内的图钉留在房间里。
  *
  * 同一个面上可能站好几个人（一栋宅子里三个 NPC 很常见），所以先按命中的面分组，
  * 组内沿外圈按序号均匀铺开，避免全挤在门口一个点上。
@@ -1025,33 +989,22 @@ function buildWater(gridWidth: number, gridHeight: number, seed: string): MapPoi
 function layoutPeople(
   sources: MapPersonSource[],
   footprints: MapFootprint[],
-  tree: MapTreeNode[],
+  viewId: string,
   gridWidth: number,
   gridHeight: number,
 ): MapPerson[] {
   const byId = new Map(footprints.map(item => [item.id, item]));
 
-  // 先把每个人匹配到某个面上，顺便统计每个面上一共站了几个人
-  const matched: (MapFootprint | null)[] = sources.map(source => {
-    const fragments = splitPositionText(source.positionText);
-    const node = fragments.length
-      ? tree.find(item => fragments.some(fragment => textHits(fragment, item.名称))) ?? null
-      : null;
-
-    return node ? byId.get(node.id) ?? null : null;
-  });
-
+  const visible = sources.filter(source => source.nodeId === viewId || byId.has(source.nodeId));
   const slotTotal = new Map<string, number>();
   const slotIndex = new Map<string, number>();
 
-  for (const footprint of matched) {
-    if (footprint) {
-      slotTotal.set(footprint.id, (slotTotal.get(footprint.id) ?? 0) + 1);
-    }
+  for (const { nodeId } of visible) {
+    slotTotal.set(nodeId, (slotTotal.get(nodeId) ?? 0) + 1);
   }
 
-  return sources.map((source, index) => {
-    const footprint = matched[index] ?? null;
+  return visible.map(source => {
+    const footprint = byId.get(source.nodeId);
     const hash = stableHash(source.id || source.name);
 
     if (footprint) {
@@ -1059,24 +1012,31 @@ function layoutPeople(
       const order = slotIndex.get(footprint.id) ?? 0;
       slotIndex.set(footprint.id, order + 1);
 
-      // 沿这个面的外圈铺开：只有一个人时按哈希挑一条边，多个人时按序号绕一圈
-      const ring = Math.max(0.55, Math.min(footprint.width, footprint.height) * 0.32);
-      const angle = total <= 1
-        ? ((hash % 360) / 180) * Math.PI
-        : (order / total) * Math.PI * 2 + (hash % 8) / 8;
+      // 室外站在地标旁，室内避免跨过墙壁落入相邻房间。
+      const room = footprint.层级 === '房间';
+      const radius = room ? (total === 1 ? 0 : 0.23) : 0.36;
+      const angle = total <= 1 ? ((hash % 360) / 180) * Math.PI : (order / total) * Math.PI * 2 + (hash % 8) / 8;
 
       return {
         id: source.id,
         name: source.name,
-        x: clamp(footprint.x + footprint.width / 2 + Math.cos(angle) * (footprint.width / 2 + ring), 0.5, gridWidth - 0.5),
-        y: clamp(footprint.y + footprint.height / 2 + Math.sin(angle) * (footprint.height / 2 + ring), 0.5, gridHeight - 0.5),
+        x: clamp(
+          footprint.x + footprint.width * (0.5 + Math.cos(angle) * radius),
+          0.5,
+          gridWidth - 0.5,
+        ),
+        y: clamp(
+          footprint.y + footprint.height * (room ? 0.32 : 0.5 + Math.sin(angle) * radius),
+          0.5,
+          gridHeight - 0.5,
+        ),
         isPlayer: source.isPlayer,
         isCurrent: source.isPresent,
         nodeId: footprint.id,
       };
     }
 
-    // 没匹配上：玩家用地图中心，NPC 用哈希撒点（稳定，不闪）
+    // 存档只定位到本层，没有更具体的子地点。
     if (source.isPlayer) {
       return {
         id: source.id,
@@ -1092,8 +1052,8 @@ function layoutPeople(
     return {
       id: source.id,
       name: source.name,
-      x: 1.5 + (((hash >> 2) % 900) / 1000) * (gridWidth - 3),
-      y: 1.5 + (((hash >> 12) % 900) / 1000) * (gridHeight - 3),
+      x: 1.5 + (((hash >>> 2) % 900) / 1000) * (gridWidth - 3),
+      y: 1.5 + (((hash >>> 12) % 900) / 1000) * (gridHeight - 3),
       isPlayer: false,
       isCurrent: source.isPresent,
       nodeId: null,
@@ -1107,7 +1067,7 @@ function layoutPeople(
  * 剧情不是定死的，最内层（房间）本来就没有下级 —— 与其留一张空网格，
  * 不如把「玩家现在就在这里面」这件事本身画出来。
  */
-function buildSelfFootprint(node: MapTreeNode, gridWidth: number, gridHeight: number): MapFootprint {
+function buildSelfFootprint(node: MapTreeNode, gridWidth: number, gridHeight: number, isCurrent: boolean): MapFootprint {
   const width = Math.min(gridWidth * 0.42, 12);
   const height = Math.min(gridHeight * 0.42, 9);
   const x = (gridWidth - width) / 2;
@@ -1123,7 +1083,7 @@ function buildSelfFootprint(node: MapTreeNode, gridWidth: number, gridHeight: nu
     width,
     height,
     入口: { x: x + width / 2, y: y + height },
-    isCurrent: true,
+    isCurrent,
   };
 }
 
@@ -1151,7 +1111,6 @@ export function buildMapScene(input: {
       footprints: [],
       roads: [],
       people: [],
-      contours: [],
       water: [],
       isEmpty: true,
       isSelfView: false,
@@ -1162,14 +1121,13 @@ export function buildMapScene(input: {
     // 这一层没有下级可画（最内层的房间是常态）：把它自己画成正中一个方块，
     // 人落在这个方块周围，而不是留一张空网格。
     const grid = MAP_LEVEL_GRID[currentNode.层级];
-    const self = buildSelfFootprint(currentNode, grid.width, grid.height);
+    const self = buildSelfFootprint(currentNode, grid.width, grid.height, currentNode.id === input.currentNodeId);
 
     return {
       grid: { width: grid.width, height: grid.height },
       footprints: [self],
       roads: [],
-      people: layoutPeople(input.people, [self], [currentNode], grid.width, grid.height),
-      contours: [],
+      people: layoutPeople(input.people, [self], currentNode.id, grid.width, grid.height),
       water: [],
       isEmpty: false,
       isSelfView: true,
@@ -1177,39 +1135,39 @@ export function buildMapScene(input: {
   }
 
   const grid = MAP_LEVEL_GRID[currentNode.层级];
-  const childLevel = children[0]!.层级;
+  const childLevel = children.find(node => node.层级 !== '房间')?.层级 ?? '房间';
+  const indoors = childLevel === '房间' || currentNode.层级 === '建筑' || currentNode.层级 === '房间';
+  const wilderness = isWildernessLevel(currentNode.名称, currentNode.层级);
 
-  const footprints = layoutFootprints(
-    children,
-    grid.width,
-    grid.height,
-    input.currentNodeId,
-    childLevel,
-  );
+  const footprints = layoutFootprints(children, grid.width, grid.height, input.currentNodeId, childLevel);
 
   const roads: MapRoad[] = [];
 
-  if (childLevel === '房间') {
+  if (indoors) {
     // 建筑内部：一间房挨着一间房，没有路
   } else if (childLevel === '建筑' || childLevel === '街区') {
     roads.push(...buildSettlementRoads(footprints, grid.width, grid.height));
   } else {
-    roads.push(
-      ...buildMainRoad(footprints, grid.width, grid.height, isWildernessLevel(currentNode.名称, currentNode.层级) ? '通行主路' : '主路'),
-    );
+    roads.push(...buildMainRoad(footprints, grid.width, grid.height, wilderness ? '通行主路' : '主路'));
   }
 
   roads.push(...buildAccessRoads(footprints, roads, grid.width, grid.height));
 
-  const wilderness = isWildernessLevel(currentNode.名称, currentNode.层级);
+  const riverside = /[江河溪湖湾滨港渡渠]|水乡|码头/;
+  const hasRiver =
+    !indoors &&
+    (currentNode.层级 === '世界' ||
+      currentNode.层级 === '区域' ||
+      wilderness ||
+      riverside.test(currentNode.名称) ||
+      children.some(node => riverside.test(node.名称)));
 
   return {
     grid: { width: grid.width, height: grid.height },
     footprints,
     roads,
-    people: layoutPeople(input.people, footprints, children, grid.width, grid.height),
-    contours: wilderness ? buildContours(grid.width, grid.height, currentNode.id) : [],
-    water: wilderness ? buildWater(grid.width, grid.height, `${currentNode.id}-water`) : [],
+    people: layoutPeople(input.people, footprints, currentNode.id, grid.width, grid.height),
+    water: hasRiver ? buildWater(grid.width, grid.height, currentNode.id, footprints) : [],
     isEmpty: false,
     isSelfView: false,
   };

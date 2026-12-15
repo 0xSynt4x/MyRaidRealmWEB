@@ -54,6 +54,16 @@
   --ui-accent-soft: rgba(var(--accent-primary-rgb), 0.14);
   --ui-on-accent: var(--bg-primary);
 
+  /* 地图标注叠在明暗多变的实景画布上，沿用暗遮罩文字色。 */
+  --ui-map-ground: color-mix(in srgb, var(--bg-primary) 86%, var(--accent-primary) 14%);
+  --ui-map-ink: color-mix(in srgb, var(--text-primary) 90%, var(--bg-primary) 10%);
+  --ui-map-ink-muted: var(--ui-muted);
+  --ui-map-plate: rgba(24, 34, 34, 0.89);
+  --ui-map-roof: #bf7054;
+  --ui-map-road: #d9bb89;
+  --ui-map-current: #d97126;
+  --ui-map-person: #397e97;
+
   /* —— 比例（从参照站量出来的，不是估的）—— */
   --ui-topbar-h: 46px; /* 顶栏高（顶栏已隐藏，恢复时用它） */
   --ui-rail-w: 64px; /* 左侧竖栏宽（设计稿方向 A：48 → 64） */
